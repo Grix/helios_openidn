@@ -1,8 +1,5 @@
 #include "Display.hpp"
 
-//const char* menuItems[1000];
-
-
 const PROGMEM uint8_t playImage[8] =
 {
 	0b01111111,
@@ -149,18 +146,56 @@ void Display::MenuGotoMain()
 {
 	std::lock_guard<std::mutex> lock(threadLock);
 
-	const int numMenuItems = 2;
-	//display->createMenu(&menu, menuItemsMain, numMenuItems, (NanoRect) { { 0, 19 }, { 0,0 } });  //new LcdGfxMenu(menuItems, sizeof(menuItems) / sizeof(char*), (NanoRect) { { 8, 24 }, {0,0} });
-	menu = std::make_unique<LcdGfxMenu>(menuItemsMain, 2, (NanoRect) { { 0, 8 }, { 0,0 } });
+	menu = std::make_unique<LcdGfxMenu>(menuItemsMain, NUM_MENU_ITEMS_MAIN, (NanoRect) { { 0, 8 }, { 0,0 } });
 
 	canvas.clear();
 	MenuUpdateHeader(false);
 	MenuUpdateMainFooter(false);
 	menu->show(canvas);
-	//display->showMenu(&menu);
 	display->drawCanvas(0, 0, canvas);
 
 	currentMenu = Menus::MainMenu;
+}
+
+void Display::MenuGotoSettings()
+{
+	std::lock_guard<std::mutex> lock(threadLock);
+
+	menu = std::make_unique<LcdGfxMenu>(menuItemsSettings, NUM_MENU_ITEMS_SETTINGS, (NanoRect) { { 0, 8 }, { 0,0 } });
+
+	canvas.clear();
+	MenuUpdateHeader(false);
+	menu->show(canvas);
+	display->drawCanvas(0, 0, canvas);
+
+	currentMenu = Menus::SettingsMenu;
+}
+
+void Display::MenuGotoApps(std::vector<std::string> apps)
+{
+	std::lock_guard<std::mutex> lock(threadLock);
+
+	canvas.clear();
+	MenuUpdateHeader(false);
+	display->drawCanvas(0, 0, canvas);
+
+	int i = 0;
+	menuItemsAppsVector.clear();
+	for (auto& appEntry : apps)
+	{
+		menuItemsAppsVector.push_back(appEntry.c_str());
+		i++;
+	}
+	if (menuItemsAppsVector.size() == 0)
+	{
+		menuItemsAppsVector.push_back(noAppsFoundText);
+	}
+
+	menu = std::make_unique<LcdGfxMenu>(menuItemsAppsVector.data(), menuItemsAppsVector.size(), (NanoRect) { { 0, 8 }, { 0,0 } });
+	menu->show(canvas);
+	display->drawCanvas(0, 0, canvas);
+
+	currentMenu = Menus::AppsMenu;
 }
 
 void Display::MenuUpdateMainFooter(bool update)
@@ -213,7 +248,6 @@ void Display::MenuGotoFilePlayer(std::vector<std::string> programs)
 
 	menu = std::make_unique<LcdGfxMenu>(menuItemsFilePlayerVector.data(), menuItemsFilePlayerVector.size(), (NanoRect) { { 0, 8 }, {0,0} });
 	menu->show(canvas);
-	//display->showMenu(&menu);
 	display->drawCanvas(0, 0, canvas);
 
 	currentMenu = Menus::FilePlayerMenu;

@@ -8,6 +8,7 @@
 #include "shared/DACHWInterface.hpp"
 #include "output/V1LaproGraphOut.hpp"
 #include "ini.hpp"
+#include "EffectFilter.hpp"
 #include <string>
 #include <map>
 #include <cstring>
@@ -19,7 +20,7 @@
 #include <filesystem>
 #include <atomic>
 #include <random>
-#include "EffectFilter.h"
+#include <variant>
 
 #define FILEPLAYER_MODE_REPEAT 0
 #define FILEPLAYER_MODE_ONCE 1
@@ -75,13 +76,14 @@ public:
 	bool autoplay = false;
     bool handleMissingPrg = true;
     std::map<std::string, Program> programs;
+    std::map<uint16_t, std::string> programsDmxIndexed;
     std::vector<std::string> programsAlphabeticSort;
     std::vector<std::string> programsRandomSort;
-	int mode = FILEPLAYER_MODE_REPEAT;
+	std::atomic_int mode;
     std::atomic_int state;
 	FileParameters defaultParameters;
-    std::string localFileDirectory = std::string("/home/laser/library/");
-    std::string usbFileDirectory = std::string("/media/usbdrive/");
+    const std::string localFileDirectory = "/home/laser/library/";
+    const std::string usbFileDirectory = "/media/usbdrive/";
 
     FilePlayer();
 
@@ -90,6 +92,7 @@ public:
 	void stop();
 	void pause();
     void playFile(std::string filename); // if name is empty, play random
+    void playFileByDmxId(uint16_t dmxId);
     int playFileInnerJob(std::string filename, int fileJob);
     void outputLoop();
     void playButtonPress();
@@ -99,7 +102,7 @@ public:
     void readSettings(mINI::INIStructure ini);
     void buildProgramMap();
     std::string getProgramListString();
-    void writeProgramList(std::string settingString);
+    void updateProgramListFromString(std::string settingString);
     std::vector<std::string> getCurrentOrderedProgramList();
     std::string getCurrentProgramName();
     void setCurrentProgramName(std::string name);
@@ -118,7 +121,7 @@ private:
     std::string getFilename(const std::string& filepath);
     void parsePrgFile(const std::filesystem::directory_entry& fileEntry);
     void parseIldFile(const std::filesystem::directory_entry& fileEntry);
-    void doFileEndAction(bool dontAttemptRepeat);
+    void doFileEndAction(bool dontAttemptRepeat, bool isDmx);
     void savePrgFile(const std::string& name);
     bool hasEnoughBufferedFileQueue();
 
@@ -128,6 +131,7 @@ private:
     pthread_t playFileThread = 0;
     std::mutex threadLock;
     bool hasStarted = false;
+    std::atomic_bool isDmxControlled;
     const double minimumQueueDurationMs = 500;
     std::mutex currentProgramNameLock;
     std::string currentProgramName = "";

@@ -15,7 +15,7 @@
  DMX channels:
 
  0: Master brightness / enable: 0-31: Blackout , 255: Full brightness
- 1: File ID MSB 0-127. 128-223 reserved - 224+: blackout
+ 1: File ID MSB 0-63. 64-223 reserved - 224+: blackout
  2: File ID LSB: 0: None
  3: Speed: 0-7: 100%, 8-31: 0%, 128: 50%, 255: 300%
  4: Red brightness. 255: full brightness
@@ -28,7 +28,7 @@
 11: Y position offset LSB
 12: X size. 128: normal size
 13: Y size. 128: normal size
-14: Rotation: 128: normal angle
+14: 2D Rotation: 128: normal angle
 15: Reserved. Keep at 128 for forward compatibility
 
 */

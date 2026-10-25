@@ -7,6 +7,7 @@
 #include "shared/HWBridge.hpp"
 #include "OlaDmxInterface.hpp"
 #include "Display.hpp"
+#include "AppsHandler.hpp"
 #include <string>
 #include <cstdint>
 #include <sys/socket.h>
@@ -62,8 +63,8 @@ public:
 	void stopAndClean();
 
 	std::string settingIdnHostname = "HeliosPRO";
-	const char softwareVersion[10] = "1.1.2";
-	const unsigned char softwareVersionUsb = 112;
+	const char softwareVersion[10] = "1.2.0";
+	const unsigned char softwareVersionUsb = 120;
 	std::shared_ptr<IDNServer> idnServer;
 	int modePriority[OUTPUT_MODE_MAX + 1] = { 4, 3, 1, 2, 100 }; // If <=0, disable entirely
 	std::vector<std::shared_ptr<DACHWInterface>> devices;
@@ -71,12 +72,13 @@ public:
 	std::vector<std::shared_ptr<HWBridge>> driverBridges; // only used for buffer duration setting, look into refactoring
 	bool usbDriveMounted = false;
 
-	enum Menus
+	/*enum Menus
 	{
 		MainMenu,
 		FilePlayerMenu,
+		SettingsMenu,
 		InformationMenu
-	};
+	};*/
 
 
 private:

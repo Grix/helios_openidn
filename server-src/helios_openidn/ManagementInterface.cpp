@@ -4,6 +4,7 @@
 FilePlayer filePlayer;
 OlaDmxInterface olaInterface;
 EffectFilter effectFilter;
+AppsHandler appsHandler;
 
 #define UDP_MAXBUF 8192
 
@@ -94,6 +95,7 @@ void ManagementInterface::readAndStoreUsbFiles()
 
 void ManagementInterface::runStartup()
 {
+	appsHandler.init();
 	filePlayer.startup();
 	olaInterface.run();
 }
@@ -478,7 +480,7 @@ void ManagementInterface::networkLoop(int sd) {
 						settingString.reserve(num_bytes - 2);
 						settingString.append(buffer_in + 2);
 
-						filePlayer.writeProgramList(settingString);
+						filePlayer.updateProgramListFromString(settingString);
 					}
 					catch (std::exception& ex)
 					{
@@ -639,6 +641,7 @@ void ManagementInterface::mountUsbDrive()
 		if (mount("/dev/sda1", usbDrivePath.c_str(), FSTypes[i], MS_NOATIME, "uid=1000,gid=1000") != 0)
 		{
 			success = true;
+			printf("Mounted USB drive with fs %s\n", FSTypes[i]);
 			break;
 		}
 	}
@@ -696,6 +699,25 @@ void ManagementInterface::emitEnterButtonPressed()
 #endif
 			}
 			else if (selection == 1)
+			{
+				currentMenu = Menus::AppsMenu;
+				std::vector<std::string> appNames;
+				for (auto& app : appsHandler.getInstalledAppList())
+					appNames.push_back(app.name);
+				display->MenuGotoApps(appNames);
+#ifdef DEBUGOUTPUT
+				printf("Goto apps menu\n");
+#endif
+			}
+			else if (selection == 2)
+			{
+				currentMenu = Menus::SettingsMenu;
+				display->MenuGotoSettings();
+#ifdef DEBUGOUTPUT
+				printf("Goto settings menu\n");
+#endif
+			}
+			else if (selection == 3)
 			{
 				currentMenu = Menus::InformationMenu;
 				display->MenuGotoInformation();
@@ -927,10 +949,10 @@ void* ManagementInterface::networkThreadEntry() {
 	}
 
 	// Set Socket Timeout
-	// This allows to react on cancel requests by control thread every 1ms
+	// This allows to react on cancel requests by control thread every 3ms
 	struct timeval timeout;
 	timeout.tv_sec = 0;
-	timeout.tv_usec = 1000;
+	timeout.tv_usec = 3000;
 
 	if (setsockopt(ld, SOL_SOCKET, SO_RCVTIMEO, (char*)&timeout, sizeof(timeout)) < 0)
 		printf("setsockopt failed\n");

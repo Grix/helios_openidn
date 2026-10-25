@@ -20,6 +20,8 @@ void* outputLoopThread(void* arg);
 FilePlayer::FilePlayer()
 {
     state.store(FILEPLAYER_STATE_STOP);
+    mode.store(FILEPLAYER_MODE_REPEAT);
+    isDmxControlled.store(false);
 
     if (pthread_create(&outputThread, NULL, &outputLoopThread, this) != 0) 
     {
@@ -69,10 +71,12 @@ void FilePlayer::pause()
 
 void FilePlayer::playFile(std::string programName)
 {
-    int job = fileJob.fetch_add(1) + 1; // Cancels current file async loading, if any
-
     if (!management->requestOutput(OUTPUT_MODE_FILE))
         return;
+
+    isDmxControlled.store(false);
+
+    int job = fileJob.fetch_add(1) + 1; // Cancels current file async loading, if any
 
     if (playFileThread)
         pthread_join(playFileThread, NULL);
@@ -90,6 +94,40 @@ void FilePlayer::playFile(std::string programName)
     if (pthread_create(&playFileThread, NULL, &playFileThreaded, args) != 0)
     {
         printf("ERROR CREATING THREAD WHEN PLAYING FILE %s\n", programName.c_str());
+        return;
+    }
+    pthread_detach(playFileThread);
+}
+
+void FilePlayer::playFileByDmxId(uint16_t dmxId)
+{
+    auto programIterator = programsDmxIndexed.find(dmxId);
+    if (programIterator == programsDmxIndexed.end())
+        return;
+
+    if (!management->requestOutput(OUTPUT_MODE_DMX))
+        return;
+
+    isDmxControlled.store(true);
+
+    int job = fileJob.fetch_add(1) + 1; // Cancels current file async loading, if any
+
+    if (playFileThread)
+        pthread_join(playFileThread, NULL);
+    playFileThread = NULL;
+
+    {
+        std::lock_guard<std::mutex> lock(threadLock);
+        queue.clear();
+    }
+
+    PlayFileThreadArgs* args = new PlayFileThreadArgs();
+    args->filePlayer = this;
+    args->programName = programIterator->second;
+    args->job = job;
+    if (pthread_create(&playFileThread, NULL, &playFileThreaded, args) != 0)
+    {
+        printf("ERROR CREATING THREAD WHEN PLAYING FILE (DMX) %s\n", programIterator->second.c_str());
         return;
     }
     pthread_detach(playFileThread);
@@ -120,17 +158,22 @@ void* playFileThreaded(void* _arg)
 // This piecewise loads the file from the disk to RAM while the file is playing, keeping track of buffer size. It cancels loading if a new file is played instead.
 int FilePlayer::playFileInnerJob(std::string programName, int job)
 {
-    if (programName.empty())
-        programName = nextRandomProgram(usbFileDirectory + "a.ild");
-    if (programName.empty())
-        programName = nextRandomProgram(localFileDirectory + "a.ild");
+    bool isDmx = isDmxControlled.load();
+    if (!isDmx)
+    {
+        if (programName.empty())
+            programName = nextRandomProgram(usbFileDirectory + "a.ild");
+        if (programName.empty())
+            programName = nextRandomProgram(localFileDirectory + "a.ild");
+    }
     if (programName.empty() || programs.count(programName) == 0)
     {
         stop();
         return -1;
     }
 
-    setCurrentProgramName(programName);
+    if (!isDmx)
+        setCurrentProgramName(programName);
 
     Program currentProgram = programs[programName];
 
@@ -452,7 +495,7 @@ int FilePlayer::playFileInnerJob(std::string programName, int job)
                     //printf("Played frame, pos %d, from file\n", filePos);
 #endif
 
-                    if (state.load() != FILEPLAYER_STATE_PAUSE)
+                    if (isDmx || state.load() != FILEPLAYER_STATE_PAUSE)
                         start();
                 }
                 else if (formatCode == 2)
@@ -505,8 +548,9 @@ int FilePlayer::playFileInnerJob(std::string programName, int job)
 
             fclose(fpIDTF);
         }
+        isDmx = isDmxControlled.load();
     }
-    while (state.load() == FILEPLAYER_STATE_PLAY && mode == FILEPLAYER_MODE_REPEAT && job == fileJob.load()); // Start over again if looping
+    while (isDmx || (state.load() == FILEPLAYER_STATE_PLAY && mode.load() == FILEPLAYER_MODE_REPEAT && job == fileJob.load())); // Start over again if looping
 
     return 0;
 }
@@ -528,12 +572,13 @@ void FilePlayer::outputLoop()
         delay.tv_sec = 0;
         delay.tv_nsec = 500000; // 500 us
 
-        if (state.load() == FILEPLAYER_STATE_STOP)
-        {
+        bool isDmx = isDmxControlled.load();
 
+        if (!isDmx && state.load() == FILEPLAYER_STATE_STOP)
+        {
             delay.tv_nsec = 10000000; // 10 ms
         }
-        else if (state.load() == FILEPLAYER_STATE_PLAY || state.load() == FILEPLAYER_STATE_PAUSE)
+        else if (isDmx || state.load() == FILEPLAYER_STATE_PLAY || state.load() == FILEPLAYER_STATE_PAUSE)
         {
             bool empty = false;
             {
@@ -549,9 +594,9 @@ void FilePlayer::outputLoop()
             else
                 delay.tv_nsec = 200000; // 200 us
 
-            if (!management->requestOutput(OUTPUT_MODE_FILE))
+            if (!management->requestOutput(isDmx ? OUTPUT_MODE_DMX : OUTPUT_MODE_FILE))
             {
-                printf("Warning: Requested file player output, but was busy\n");
+                printf("Warning: Requested %s output in loop, but was busy\n", isDmx ? "DMX" : "file");
                 {
                     std::lock_guard<std::mutex> lock(threadLock);
                     queue.clear();
@@ -605,7 +650,7 @@ void FilePlayer::outputLoop()
 
                 if (empty)
                 {
-                    doFileEndAction(false);
+                    doFileEndAction(false, isDmx);
                     continue;
                 }
                 //}
@@ -643,7 +688,7 @@ void FilePlayer::upButtonPress()
         return;
 
     stop();
-    if (mode == FILEPLAYER_MODE_SHUFFLE)
+    if (mode.load() == FILEPLAYER_MODE_SHUFFLE)
         playFile(nextRandomProgram(getCurrentProgramName()));
     else
         playFile(nextAlphabeticalProgram(getCurrentProgramName(), true));
@@ -655,7 +700,7 @@ void FilePlayer::downButtonPress()
         return;
 
     stop();
-    if (mode == FILEPLAYER_MODE_SHUFFLE)
+    if (mode.load() == FILEPLAYER_MODE_SHUFFLE)
         playFile(nextRandomProgram(getCurrentProgramName())); // Todo remember last file and go back
     else
         playFile(nextAlphabeticalProgram(getCurrentProgramName(), false));
@@ -682,13 +727,13 @@ void FilePlayer::readSettings(mINI::INIStructure ini)
         if (!fileplayer_mode.empty())
         {
             if (fileplayer_mode == "once" || fileplayer_mode == "Once" || fileplayer_mode == "\"once\"" || fileplayer_mode == "\"Once\"")
-                mode = FILEPLAYER_MODE_ONCE;
+                mode.store(FILEPLAYER_MODE_ONCE);
             else if (fileplayer_mode == "next" || fileplayer_mode == "Next" || fileplayer_mode == "\"next\"" || fileplayer_mode == "\"Next\"")
-                mode = FILEPLAYER_MODE_NEXT;
+                mode.store(FILEPLAYER_MODE_NEXT);
             else if (fileplayer_mode == "shuffle" || fileplayer_mode == "Shuffle" || fileplayer_mode == "\"shuffle\"" || fileplayer_mode == "\"Shuffle\"")
-                mode = FILEPLAYER_MODE_SHUFFLE;
+                mode.store(FILEPLAYER_MODE_SHUFFLE);
             else
-                mode = FILEPLAYER_MODE_REPEAT;
+                mode.store(FILEPLAYER_MODE_REPEAT);
         }
 
         std::string& fileplayer_defaultpps = ini["file_player"]["default_pps"];
@@ -829,7 +874,10 @@ void FilePlayer::parsePrgFile(const std::filesystem::directory_entry& fileEntry)
     if (!fileEntry.is_regular_file() || !hasPrgExtension(fileEntry.path().filename()))
         return;
 
-    // TODO recursive checking in all subfolders, with subfolder being part of the program name
+#ifdef DEBUGOUTPUT
+    printf("Trying to parse PRG file %s\n", fileEntry.path().c_str());
+#endif
+
     // Check for duplicate
     if (programs.count(fileEntry.path().filename()) != 0)
         return;
@@ -853,6 +901,17 @@ void FilePlayer::parsePrgFile(const std::filesystem::directory_entry& fileEntry)
                 bool isFps = false;
                 if (std::getline(lineStream, field1, ','))
                 {
+                    // Check if this is a special variable line
+                    if (field1 == "#dmx_index")
+                    {
+                        std::getline(lineStream, field2);
+                        program.dmxIndex = std::stoi(field2); 
+                        if (program.dmxIndex <= 0 || program.dmxIndex > 64 * 256)
+                            program.dmxIndex = -1;
+                        continue;
+                    }
+
+                    // Normal ILD file line, check if has enough fields then parse
                     if (!std::getline(lineStream, field2, ','))
                         continue;
                     if (!std::getline(lineStream, field3, ','))
@@ -881,7 +940,7 @@ void FilePlayer::parsePrgFile(const std::filesystem::directory_entry& fileEntry)
                 program.files.push_back(file);
 
 #ifdef DEBUGOUTPUT
-                printf("PRG program %s with file %s, speed %g %s, reps %d\n", programName.c_str(), file.filePath.c_str(), speed, isFps ? "fps" : "pps", repetitions);
+                printf("PRG program %s (DMX %d) with file %s, speed %g %s, reps %d\n", programName.c_str(), program.dmxIndex, file.filePath.c_str(), speed, isFps ? "fps" : "pps", repetitions);
 #endif
             }
             catch (std::exception& ex)
@@ -908,6 +967,10 @@ void FilePlayer::parseIldFile(const std::filesystem::directory_entry& fileEntry)
     if (!fileEntry.is_regular_file() || !hasIldExtension(fileEntry.path().filename()))
         return;
 
+#ifdef DEBUGOUTPUT
+    printf("Trying to parse ILD file %s\n", fileEntry.path().c_str());
+#endif
+
     std::filesystem::path filename = fileEntry.path().filename();
 
     bool found = false;
@@ -924,18 +987,45 @@ void FilePlayer::parseIldFile(const std::filesystem::directory_entry& fileEntry)
         }
     }
 
-    if (found) // File is missing an accompanying prg file, in which case we create a default one
+    if (found)
         return;
 
+    // File is missing an accompanying prg file, we create a default one
     Program newProgram;
     newProgram.filePath = fileEntry.path();
     newProgram.filePath = newProgram.filePath.replace_extension(".prg");
+    std::string name = newProgram.filePath.filename().string();
+    
+    size_t length = name.length();
+    for (int i = 0; i < length; i++) // Check if the name has a number prefix followed by underscore, if so use as DMX index
+    {
+        if (name.at(i) == '_')
+        {
+            std::size_t length = 0;
+            std::string potentialNumberPrefix = name.substr(0, i);
+            try
+            {
+                int dmxIndex = std::stoi(potentialNumberPrefix, &length);
+                if (dmxIndex > 0 && dmxIndex < (256*64) && length == potentialNumberPrefix.length())
+                {
+                    newProgram.dmxIndex = dmxIndex;
+                    break;
+                }
+            }
+            catch (...) {}
+        }
+    }
+
     IldaFile file;
     file.filePath = fileEntry.path();
     file.parameters = defaultParameters;
     file.errorCode = 2; // = Missing PRG, using default
     newProgram.files.push_back(file);
-    programs[newProgram.filePath.filename()] = newProgram;
+    programs[name] = newProgram;
+
+#ifdef DEBUGOUTPUT
+    printf("Adding program %s with default parameters from ILD file, dmxIndex %d\n", name.c_str(), newProgram.dmxIndex);
+#endif
 }
 
 bool caseInsensitiveLess(const std::string& a, const std::string& b) 
@@ -953,6 +1043,7 @@ void FilePlayer::buildProgramMap()
     try
     {
         programs.clear();
+        programsDmxIndexed.clear();
         programsAlphabeticSort.clear();
         programsRandomSort.clear();
 
@@ -977,6 +1068,8 @@ void FilePlayer::buildProgramMap()
         {
             programsAlphabeticSort.push_back(key);
             programsRandomSort.push_back(key);
+            if (value.dmxIndex > 0)
+                programsDmxIndexed[(uint16_t)value.dmxIndex] = key;
         }
         std::sort(programsAlphabeticSort.begin(), programsAlphabeticSort.end(), caseInsensitiveLess);
         auto rng = std::default_random_engine{};
@@ -1023,7 +1116,7 @@ std::string FilePlayer::getProgramListString()
     return result;
 }
 
-void FilePlayer::writeProgramList(std::string settingString)
+void FilePlayer::updateProgramListFromString(std::string settingString)
 {
     std::stringstream settingStringStream(settingString);
     std::string line;
@@ -1054,6 +1147,8 @@ void FilePlayer::writeProgramList(std::string settingString)
                     newProgram = Program();
                     newProgram.filePath.clear();
                     newProgram.dmxIndex = std::stoi(field2);
+                    if (newProgram.dmxIndex > 64 * 256)
+                        newProgram.dmxIndex = -1;
                     prgDirectory = std::filesystem::path((field3 == "i") ? localFileDirectory : usbFileDirectory);
                     newProgram.filePath = prgDirectory / field1;
                     numIldaFilesToParse = std::stoi(field4);
@@ -1099,7 +1194,7 @@ void FilePlayer::writeProgramList(std::string settingString)
 
 std::vector<std::string> FilePlayer::getCurrentOrderedProgramList()
 {
-    if (mode == FILEPLAYER_MODE_SHUFFLE)
+    if (mode.load() == FILEPLAYER_MODE_SHUFFLE)
         return programsRandomSort;
     else
         return programsAlphabeticSort;
@@ -1117,22 +1212,22 @@ void FilePlayer::setCurrentProgramName(std::string name)
     currentProgramName = name;
 }
 
-void FilePlayer::doFileEndAction(bool dontAttemptRepeat)
+void FilePlayer::doFileEndAction(bool dontAttemptRepeat, bool isDmx)
 {
 #ifdef DEBUGOUTPUT
     printf("End of file playback action\n");
 #endif
 
-    if (mode == FILEPLAYER_MODE_REPEAT || state.load() == FILEPLAYER_STATE_PAUSE)
+    if (isDmx || mode.load() == FILEPLAYER_MODE_REPEAT || state.load() == FILEPLAYER_STATE_PAUSE)
     {
         if (dontAttemptRepeat)
             stop();
         //else
         //    playFile(currentProgramName);
     }
-    else if (mode == FILEPLAYER_MODE_ONCE)
+    else if (mode.load() == FILEPLAYER_MODE_ONCE)
         stop();
-    else if (mode == FILEPLAYER_MODE_NEXT)
+    else if (mode.load() == FILEPLAYER_MODE_NEXT)
     {
         std::string _currentProgramName = getCurrentProgramName();
         std::string nextFile = nextAlphabeticalProgram(_currentProgramName, false);
@@ -1149,7 +1244,7 @@ void FilePlayer::doFileEndAction(bool dontAttemptRepeat)
                 playFile(nextFile);
         }
     }
-    else if (mode == FILEPLAYER_MODE_SHUFFLE)
+    else if (mode.load() == FILEPLAYER_MODE_SHUFFLE)
     {
         std::string _currentProgramName = getCurrentProgramName();
         std::string nextFile = nextRandomProgram(_currentProgramName);
@@ -1190,8 +1285,11 @@ void FilePlayer::savePrgFile(const std::string& name)
                 ildaFile.parameters.numRepetitions);
             prgFileStream << line;
         }
-        if (program.dmxIndex >= 0)
+        if (program.dmxIndex > 0)
+        {
             std::sprintf(line, "#dmx_index,%d\n", program.dmxIndex);
+            prgFileStream << line;
+        }
         prgFileStream.close();
         chmod(program.filePath.c_str(), 0666);
         sync();

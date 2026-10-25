@@ -1,4 +1,4 @@
-#include "EffectFilter.h"
+#include "EffectFilter.hpp"
 
 void EffectFilter::Apply(ISPDB25Point& point)
 {

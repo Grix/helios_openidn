@@ -19,6 +19,7 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="AppsHandler.cpp" />
     <ClCompile Include="Display.cpp" />
     <ClCompile Include="dummy\DummyAdapter.cpp" />
     <ClCompile Include="EffectFilter.cpp" />
@@ -75,9 +76,10 @@
     <ClCompile Include="UsbInterface.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="AppsHandler.hpp" />
     <ClInclude Include="Display.hpp" />
     <ClInclude Include="dummy\DummyAdapter.hpp" />
-    <ClInclude Include="EffectFilter.h" />
+    <ClInclude Include="EffectFilter.hpp" />
     <ClInclude Include="FilePlayer.hpp" />
     <ClInclude Include="hardware\HeliosPro\HeliosProAdapter.hpp" />
     <ClInclude Include="hardware\Helios\HeliosAdapter.hpp" />

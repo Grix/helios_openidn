@@ -1,6 +1,7 @@
 #include "OlaDmxInterface.hpp"
 
 extern EffectFilter effectFilter;
+extern FilePlayer filePlayer;
 
 OlaDmxInterface::OlaDmxInterface()
 	: wrapper(false)
@@ -66,7 +67,40 @@ void OlaDmxInterface::NewDmxCallback(const ola::client::DMXMetadata& metadata, c
 
 void OlaDmxInterface::ProcessData()
 {
+	uint8_t masterBrightness = rawDmxData[0];
+	bool blackout = masterBrightness < 32;
+	uint8_t fileIdMsb = rawDmxData[1];
+	blackout |= (fileIdMsb >= 224);
+	uint16_t fileId = 0;
+	if (fileIdMsb < 64)
+		fileId = (fileIdMsb << 8) | rawDmxData[2];
+	uint8_t speed = rawDmxData[3];
+	uint8_t red = rawDmxData[4];
+	uint8_t green = rawDmxData[5];
+	uint8_t	blue = rawDmxData[6];
+	uint8_t hue = rawDmxData[7];
+	uint16_t offsetX = (rawDmxData[8] << 8) | rawDmxData[9];
+	uint16_t offsetY = (rawDmxData[10] << 8) | rawDmxData[11];
+	uint8_t sizeX = rawDmxData[12];
+	uint8_t sizeY = rawDmxData[13];
+	uint8_t rotation = rawDmxData[14];
 
+	if (fileId != previousFileId)
+	{
+		if (fileId == 0 || fileIdMsb >= 64)
+			filePlayer.stop();
+		else
+			filePlayer.playFileByDmxId(fileId);
+
+		previousFileId = fileId;
+	}
+
+	if (blackout)
+		;// todo
+	else
+	{
+		//effectFilter.UpdateParameters(
+	}
 }
 
 void OlaDmxInterface::runThreaded()

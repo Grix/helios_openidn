@@ -12,11 +12,15 @@
 #define OUTPUT_MODE_DMX 3
 
 #define NUM_MENU_ITEMS_INFORMATION 7
+#define NUM_MENU_ITEMS_MAIN 4
+#define NUM_MENU_ITEMS_SETTINGS 1
 
 enum Menus 
 {
 	MainMenu,
 	FilePlayerMenu,
+	AppsMenu,
+	SettingsMenu,
 	InformationMenu
 };
 
@@ -32,9 +36,11 @@ public:
 	void MenuButtonDown();
 	void MenuButtonEnter();
 	void MenuGotoMain();
-	void MenuUpdateMainFooter(bool update);
+	void MenuGotoSettings();
+	void MenuGotoApps(std::vector<std::string> apps);
 	void MenuGotoFilePlayer(std::vector<std::string> programs);
 	void MenuGotoInformation();
+	void MenuUpdateMainFooter(bool update);
 	int MenuGetSelection();
 	std::string MenuGetSelectedFile();
 
@@ -59,6 +65,7 @@ private:
 	std::unique_ptr<LcdGfxMenu> menu;
 	Menus currentMenu = Menus::MainMenu;
 	std::vector<const char*> menuItemsFilePlayerVector;
+	std::vector<const char*> menuItemsAppsVector;
 
 	uint8_t canvasData[128 * (64 / 8)];
 	NanoCanvas1 canvas;
@@ -81,10 +88,17 @@ private:
 	std::mutex threadLock;
 	int staticMenuPosition = 0;
 
-	const char* menuItemsMain[2] =
+	const char* menuItemsMain[NUM_MENU_ITEMS_MAIN] =
 	{
 		"File Player",
-		"Information",
+		"Apps",
+		"Settings",
+		"Information"
+	};
+
+	const char* menuItemsSettings[NUM_MENU_ITEMS_SETTINGS] =
+	{
+		"ETH IP Address",
 	};
 
 	const char* menuItemsInformation[NUM_MENU_ITEMS_INFORMATION]
@@ -99,6 +113,7 @@ private:
 	};
 
 	const char* noFilesFoundText = "No files found";
+	const char* noAppsFoundText = "No apps installed";
 
 	void DrawScrollIndicator();
 
