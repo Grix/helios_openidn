@@ -131,7 +131,11 @@ int HeliosProAdapter::writeFrame(const TimeSlice& slice, double durationUs)
 		timerRepeats *= 50;
 		pps *= timerRepeats;
 	}
-	double desiredTimer = HELIOSPRO_MCU_TIMERSPEED / (double)pps;
+	double desiredTimer;
+	if (hardwareVersion == 1)
+		desiredTimer = HELIOSPROV1_MCU_TIMERSPEED / (double)pps;
+	else
+		desiredTimer = HELIOSPROV2_MCU_TIMERSPEED / (double)pps;
 	double roundedDesiredTimer = std::roundl(desiredTimer);
 	timerRemainder += roundedDesiredTimer - desiredTimer;
 	if (timerRemainder > 1)

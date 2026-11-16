@@ -24,15 +24,18 @@ const PROGMEM uint8_t scrollImage[8] =
 	0b00000000
 };
 
-Display::Display()
+Display::Display(bool flipDisplay)
 {
 	printf("Creating display at i2c-1\n");
 
 	display = new GraphicsDisplay(-1, { 1, 0x3C, -1, -1, 0 });
 	display->begin();
 
-	display->getInterface().flipVertical(1);
-	display->getInterface().flipHorizontal(1);
+	if (flipDisplay)
+	{
+		display->getInterface().flipVertical(1);
+		display->getInterface().flipHorizontal(1);
+	}
 
 	canvas.begin(128, 64, canvasData);
 	canvas.setFixedFont(ssd1306xled_font6x8);

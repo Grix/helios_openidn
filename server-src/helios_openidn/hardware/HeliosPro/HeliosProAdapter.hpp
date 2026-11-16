@@ -15,8 +15,10 @@
 #define HELIOSPRO_CHUNKSIZE 3780
 
 // These must match the MCU firmware!
-#define HELIOSPRO_MCU_CLOCKSPEED ((uint32_t)96050000)
-#define HELIOSPRO_MCU_TIMERSPEED (HELIOSPRO_MCU_CLOCKSPEED/2)
+#define HELIOSPROV1_MCU_CLOCKSPEED ((uint32_t)96050000)
+#define HELIOSPROV1_MCU_TIMERSPEED (HELIOSPROV1_MCU_CLOCKSPEED/2)
+#define HELIOSPROV2_MCU_CLOCKSPEED ((uint32_t)96000000)
+#define HELIOSPROV2_MCU_TIMERSPEED (HELIOSPROV2_MCU_CLOCKSPEED/2)
 #define HELIOSPRO_MCU_MAXSPEED 110000u			// In pps
 #define HELIOSPRO_MCU_MINSPEED 733u				// In pps
 
@@ -42,6 +44,8 @@ public:
 	void setMaxPointrate(unsigned) override;
 	void getName(char* nameBufferPtr, unsigned nameBufferSize) override;
 	//void stop() override;
+
+	int hardwareVersion = 1;
 
 	HeliosProAdapter();
 	~HeliosProAdapter();

@@ -85,6 +85,10 @@ void OlaDmxInterface::ProcessData()
 	uint8_t sizeY = rawDmxData[13];
 	uint8_t rotation = rawDmxData[14];
 
+#ifndef NDEBUG
+	printf("Processed DMX data, brighness %d file %d\n", masterBrightness, fileId);
+#endif
+
 	if (fileId != previousFileId)
 	{
 		if (fileId == 0 || fileIdMsb >= 64)
@@ -291,7 +295,9 @@ void OlaDmxInterface::readSettings(mINI::INIStructure ini)
 		int channelOffsetParsed = 0;
 		std::string& channelOffset = ini["dmx"]["channel_offset"];
 		if (!channelOffset.empty())
-			channelOffsetParsed = std::stoi(channelOffset);
+			channelOffsetParsed = std::stoi(channelOffset) - 1;
+		if (channelOffsetParsed < 0 || channelOffsetParsed >= 512 - DMX_NUM_CHANNELS)
+			channelOffsetParsed = 0;
 
 		if (isOk.load())
 		{

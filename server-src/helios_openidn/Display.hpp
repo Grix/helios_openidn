@@ -28,7 +28,7 @@ class Display
 {
 public:
 
-	Display();
+	Display(bool flipDisplay);
 
 	void FinishInitialization();
 	void MenuUpdateHeader(bool update);

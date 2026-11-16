@@ -8,6 +8,6 @@
 		Width="1200" Height="700" MinWidth="1000" MinHeight="500"
         x:Class="HeliosOpenIdnManager.Views.MainWindow"
         Icon="/Assets/avalonia-logo.ico"
-        Title="HeliosOpenIdnManager">
+        Title="HeliosPRO Manager Tool">
         <views:MainView />
 </Window>

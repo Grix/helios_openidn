@@ -32,6 +32,7 @@
 #define HARDWARE_UNKNOWN 0
 #define HARDWARE_ROCKPIS 1
 #define HARDWARE_ROCKS0 2
+#define HARDWARE_V2 3
 
 typedef struct ConnectionInfo {
 	bool connected = false;

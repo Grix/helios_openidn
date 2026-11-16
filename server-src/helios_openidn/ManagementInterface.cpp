@@ -16,12 +16,37 @@ ManagementInterface::ManagementInterface()
 
 	mountUsbDrive();
 
-	if (getHardwareType() == HARDWARE_ROCKS0)
-	{
+	// LEDs
 
+	if (getHardwareType() == HARDWARE_V2)
+	{
+		writeTo("/sys/class/leds/heliospro:orange:power/trigger", "none"); // manual internal LED control, stops heartbeat blinking
+		writeTo("/sys/class/leds/heliospro:green:output1/brightness", "0"); // turn LED off.
+		writeTo("/sys/class/leds/heliospro:red:output2/brightness", "0"); // turn LED off
+		writeTo("/sys/class/leds/heliospro:orange:power/brightness", "0"); // turn LED off
+	}
+	else if (getHardwareType() == HARDWARE_ROCKS0)
+	{
+		writeTo("/sys/class/leds/rock-s0:green:power/trigger", "none"); // manual internal LED control, stops heartbeat blinking
+		writeTo("/sys/class/leds/rock-s0:green:power/brightness", "0"); // turn LED off
+
+		writeTo("/sys/class/leds/rock-s0:green:user3/brightness", "0"); // turn LED off.
+		writeTo("/sys/class/leds/rock-s0:red:user4/brightness", "0"); // turn LED off
+		writeTo("/sys/class/leds/rock-s0:orange:user5/brightness", "0"); // turn LED off
+	}
+	else if (getHardwareType() == HARDWARE_ROCKPIS)
+	{
+		writeTo("/sys/class/leds/rockpis:blue:user/brightness", "none"); // manual blue LED control, stops heartbeat blinking
+		writeTo("/sys/class/leds/rockpis:blue:user/trigger", "0"); // turn LED off
+	}
+
+	// Screen, keyboard etc
+
+	if (getHardwareType() == HARDWARE_V2 || getHardwareType() == HARDWARE_ROCKS0)
+	{
 		// Check if display exists on i2c-1, create display object only if so
 		int file = open("/dev/i2c-1", O_RDWR);
-		if (file >= 0) 
+		if (file >= 0)
 		{
 			if (ioctl(file, I2C_SLAVE, 0x3C) < 0)
 			{
@@ -29,21 +54,14 @@ ManagementInterface::ManagementInterface()
 			}
 
 			char buf[1] = { 0 };
-			if (write(file, buf, 1) == 1) 
+			if (write(file, buf, 1) == 1)
 			{
 				close(file);
-				display = new Display();
+				display = new Display(getHardwareType() == HARDWARE_ROCKS0);
 			}
 			else
 				close(file);
 		}
-
-		writeTo("/sys/class/leds/rock-s0:green:power/trigger", "none"); // manual internal LED control, stops heartbeat blinking
-		writeTo("/sys/class/leds/rock-s0:green:power/brightness", "0"); // turn LED off
-
-		writeTo("/sys/class/leds/rock-s0:green:user3/brightness", "0"); // turn LED off.
-		writeTo("/sys/class/leds/rock-s0:red:user4/brightness", "0"); // turn LED off
-		writeTo("/sys/class/leds/rock-s0:orange:user5/brightness", "0"); // turn LED off
 
 		if (pthread_create(&keyboardThread, NULL, &keyboardThreadFunction, this) != 0) {
 			printf("WARNING: failed to create keyboard thread, buttons will not work\n");
@@ -52,11 +70,7 @@ ManagementInterface::ManagementInterface()
 			printf("WARNING: failed to create status info update thread, information page on display will not work\n");
 		}
 	}
-	else if (getHardwareType() == HARDWARE_ROCKPIS)
-	{
-		writeTo("/sys/class/leds/rockpis:blue:user/brightness", "none"); // manual blue LED control, stops heartbeat blinking
-		writeTo("/sys/class/leds/rockpis:blue:user/trigger", "0"); // turn LED off
-	}
+
 }
 
 /// <summary>
@@ -242,7 +256,7 @@ void ManagementInterface::readSettingsFile()
 	std::string& idn_hostname = ini["idn_server"]["name"];
 	if (!idn_hostname.empty())
 		settingIdnHostname = idn_hostname;
-	else if (getHardwareType() == HARDWARE_ROCKS0)
+	else if (getHardwareType() == HARDWARE_V2 || getHardwareType() == HARDWARE_ROCKS0)
 	{
 		// Set default unique name based on MAC address
 		unsigned char name_suffix[2] = { 0 };
@@ -323,7 +337,19 @@ void ManagementInterface::readSettingsFile()
 
 	printf("Finished reading main settings.\n");
 
-	if (getHardwareType() == HARDWARE_ROCKS0)
+
+	if (getHardwareType() == HARDWARE_V2)
+	{
+		writeTo("/sys/class/leds/heliospro:orange:power/brightness", "1");
+		if (display)
+		{
+			display->FinishInitialization();
+			display->SetDeviceName(settingIdnHostname);
+			display->SetFirmwareVersion(std::string(softwareVersion));
+			display->SetDmxAddress(olaInterface.getChannelOffset(), olaInterface.getUniverse());
+		}
+	}
+	else if (getHardwareType() == HARDWARE_ROCKS0)
 	{
 		writeTo("/sys/class/leds/rock-s0:orange:user5/brightness", "1");
 		if (display)
@@ -1115,7 +1141,9 @@ int ManagementInterface::getHardwareType()
 		struct utsname unameData;
 		if (uname(&unameData) == 0)
 		{
-			if (strstr(unameData.nodename, "heliospro") != NULL || strstr(unameData.nodename, "rock-s0") != NULL)
+			if (strstr(unameData.nodename, "heliospro2") != NULL)
+				hardwareType = HARDWARE_V2;
+			else if (strstr(unameData.nodename, "heliospro") != NULL || strstr(unameData.nodename, "rock-s0") != NULL)
 				hardwareType = HARDWARE_ROCKS0;
 			else if (strstr(unameData.nodename, "rockpi-s") != NULL)
 				hardwareType = HARDWARE_ROCKPIS;
@@ -1150,7 +1178,35 @@ bool ManagementInterface::requestOutput(int outputMode)
 
 	currentMode.store(outputMode);
 
-	if (getHardwareType() == HARDWARE_ROCKS0)
+	if (getHardwareType() == HARDWARE_V2)
+	{
+		if (outputMode == OUTPUT_MODE_IDN)
+		{
+			writeTo("/sys/class/leds/heliospro:green:output1/brightness", "1");
+			writeTo("/sys/class/leds/heliospro:red:output2/brightness", "0");
+		}
+		else if (outputMode == OUTPUT_MODE_USB)
+		{
+			writeTo("/sys/class/leds/heliospro:green:output1/brightness", "0");
+			writeTo("/sys/class/leds/heliospro:red:output2/brightness", "1");
+		}
+		else if (outputMode == OUTPUT_MODE_FILE)
+		{
+			writeTo("/sys/class/leds/heliospro:green:output1/brightness", "1");
+			writeTo("/sys/class/leds/heliospro:red:output2/brightness", "1");
+		}
+		else if (outputMode == OUTPUT_MODE_DMX)
+		{
+			writeTo("/sys/class/leds/heliospro:green:output1/brightness", "1");
+			writeTo("/sys/class/leds/heliospro:red:output2/brightness", "1");
+		}
+		else if (outputMode == OUTPUT_MODE_FORCESTOP)
+		{
+			writeTo("/sys/class/leds/heliospro:green:output1/brightness", "0");
+			writeTo("/sys/class/leds/heliospro:red:output2/brightness", "0");
+		}
+	}
+	else if (getHardwareType() == HARDWARE_ROCKS0)
 	{
 		if (outputMode == OUTPUT_MODE_IDN)
 		{
@@ -1196,7 +1252,12 @@ void ManagementInterface::relinquishOutput(int outputMode)
 
 	printf("Stopping output in mode %d\n", _currentMode);
 
-	if (getHardwareType() == HARDWARE_ROCKS0)
+	if (getHardwareType() == HARDWARE_V2)
+	{
+		writeTo("/sys/class/leds/heliospro:green:output1/brightness", "0");
+		writeTo("/sys/class/leds/heliospro:red:output2/brightness", "0");
+	}
+	else if (getHardwareType() == HARDWARE_ROCKS0)
 	{
 		writeTo("/sys/class/leds/rock-s0:green:user3/brightness", "0");
 		writeTo("/sys/class/leds/rock-s0:red:user4/brightness", "0");

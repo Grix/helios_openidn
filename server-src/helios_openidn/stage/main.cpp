@@ -258,7 +258,7 @@ int parseArguments(int argc, char** argv) {
             printf("--<driver>\n");
             printf("\t--dummy\n");
             printf("\t--helios\n");
-            if (management->getHardwareType() == HARDWARE_ROCKS0)
+            if (management->getHardwareType() == HARDWARE_V2 || management->getHardwareType() == HARDWARE_ROCKS0)
                 printf("\t--heliospro\n");
             printf("\t--multiservice [filename / automap]\n");
             printf("--list-available-devices\n");
@@ -459,7 +459,7 @@ int parseArguments(int argc, char** argv) {
         //#ifdef INCLUDE_HELIOS
         if (strcmp(argv[i], "--helios") == 0 || strcmp(argv[i], "--heliospro") == 0) {
         
-            bool isHeliosPro = (management->getHardwareType() == HARDWARE_ROCKS0) && (strcmp(argv[i], "--heliospro") == 0);
+            bool isHeliosPro = (management->getHardwareType() == HARDWARE_V2 || management->getHardwareType() == HARDWARE_ROCKS0) && (strcmp(argv[i], "--heliospro") == 0);
 
             if (isHeliosPro)
             {
@@ -468,6 +468,7 @@ int parseArguments(int argc, char** argv) {
                     auto device = std::make_shared<HeliosProAdapter>();
                     char name[32];
                     device->getName(name, 32);
+                    // TODO set hardwareVersion in HeliosProAdapter
                     createLaProService(device, std::string(name), 1, true);
                 }
                 catch (const std::exception& e) {
@@ -595,7 +596,7 @@ int parseArguments(int argc, char** argv) {
     if (driverObjects.empty()) 
     {
         printf("No driver specified, ");
-        if (management->getHardwareType() == HARDWARE_ROCKS0)
+        if (management->getHardwareType() == HARDWARE_V2 || management->getHardwareType() == HARDWARE_ROCKS0)
         {
             try {
                 printf("using the HeliosPRO driver\n");
