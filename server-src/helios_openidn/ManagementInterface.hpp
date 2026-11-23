@@ -8,6 +8,7 @@
 #include "OlaDmxInterface.hpp"
 #include "Display.hpp"
 #include "AppsHandler.hpp"
+#include "FilePlayer.hpp"
 #include <string>
 #include <cstdint>
 #include <sys/socket.h>
@@ -64,6 +65,8 @@ public:
 	void stopAndClean();
 
 	std::string settingIdnHostname = "HeliosPRO";
+	std::string settingsWiredIpAddr = "";
+	bool settingsWiredIpMethodIsAuto = true;
 	const char softwareVersion[10] = "1.2.0";
 	const unsigned char softwareVersionUsb = 120;
 	std::shared_ptr<IDNServer> idnServer;

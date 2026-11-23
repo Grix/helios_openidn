@@ -1,12 +1,11 @@
 #include "ManagementInterface.hpp"
-#include "FilePlayer.hpp"
 
 FilePlayer filePlayer;
 OlaDmxInterface olaInterface;
 EffectFilter effectFilter;
 AppsHandler appsHandler;
 
-#define UDP_MAXBUF 8192
+#define UDP_MAXBUFFERSIZE 8192
 
 
 
@@ -158,13 +157,13 @@ void ManagementInterface::readSettingsFile()
 		std::string& eth0_ip_addresses = ini["network"]["ethernet_ip_addresses"];
 		if (!eth0_ip_addresses.empty())
 		{
-
 			eth0_ip_addresses.erase(std::remove(eth0_ip_addresses.begin(), eth0_ip_addresses.end(), '\"'), eth0_ip_addresses.end()); // Remove quote marks
 
 			sprintf(command, "nmcli connection down %s", ethernetConnectionId);
 			system(command);
 			if (eth0_ip_addresses == "auto" || eth0_ip_addresses == "dhcp" || eth0_ip_addresses == "default")
 			{
+				settingsWiredIpMethodIsAuto = true;
 				printf("eth0 DHCP\n");
 				sprintf(command, "nmcli connection modify %s ipv4.method auto", ethernetConnectionId);
 				system(command);
@@ -173,6 +172,9 @@ void ManagementInterface::readSettingsFile()
 			}
 			else
 			{
+				settingsWiredIpMethodIsAuto = false;
+				settingsWiredIpAddr = eth0_ip_addresses;
+
 				if (eth0_ip_addresses.find('/') == std::string::npos)
 					eth0_ip_addresses = eth0_ip_addresses.append("/24"); // 255.255.255.0 as default netmask
 
@@ -368,13 +370,13 @@ void ManagementInterface::networkLoop(int sd) {
 	unsigned int len;
 	int num_bytes;
 	struct sockaddr_in remote;
-	char buffer_in[UDP_MAXBUF];
+	char buffer_in[UDP_MAXBUFFERSIZE];
 
 	len = sizeof(remote);
 
 	while (1)
 	{
-		num_bytes = recvfrom(sd, buffer_in, UDP_MAXBUF, 0, (struct sockaddr*)&remote, &len);
+		num_bytes = recvfrom(sd, buffer_in, UDP_MAXBUFFERSIZE, 0, (struct sockaddr*)&remote, &len);
 
 		if (num_bytes >= 2)
 		{
@@ -432,7 +434,7 @@ void ManagementInterface::networkLoop(int sd) {
 				}
 				else if (buffer_in[1] == 0x4) // Get settings
 				{
-					char responseBuffer[UDP_MAXBUF] = { 0xE6, 0x4, 0, 1 };
+					char responseBuffer[UDP_MAXBUFFERSIZE] = { 0xE6, 0x4, 0, 1 };
 					size_t msgSize = 4;
 
 					try
@@ -451,10 +453,10 @@ void ManagementInterface::networkLoop(int sd) {
 							buffer << file.rdbuf();
 							std::string settingsString = buffer.str();
 							size_t settingsStringLength = settingsString.length() + 1;
-							if (settingsStringLength > UDP_MAXBUF - 2)
+							if (settingsStringLength > UDP_MAXBUFFERSIZE - 2)
 							{
-								settingsStringLength = UDP_MAXBUF - 3;
-								responseBuffer[UDP_MAXBUF - 1] = '\0';
+								settingsStringLength = UDP_MAXBUFFERSIZE - 3;
+								responseBuffer[UDP_MAXBUFFERSIZE - 1] = '\0';
 							}
 							strncpy(responseBuffer + 2, settingsString.c_str(), settingsStringLength);
 							msgSize = 2 + settingsStringLength;
@@ -473,13 +475,13 @@ void ManagementInterface::networkLoop(int sd) {
 				}
 				else if (buffer_in[1] == 0x5) // Get program list
 				{
-					char responseBuffer[UDP_MAXBUF] = { 0xE6, 0x5, 0 };
+					char responseBuffer[UDP_MAXBUFFERSIZE] = { 0xE6, 0x5, 0 };
 					size_t msgSize = 3;
 
 					try
 					{
 						std::string programListString = filePlayer.getProgramListString();
-						strncpy(responseBuffer + 2, programListString.c_str(), UDP_MAXBUF - 3);
+						strncpy(responseBuffer + 2, programListString.c_str(), UDP_MAXBUFFERSIZE - 3);
 						msgSize = programListString.size() + 3;
 					}
 					catch (std::exception& ex)
@@ -720,9 +722,6 @@ void ManagementInterface::emitEnterButtonPressed()
 			{
 				currentMenu = Menus::FilePlayerMenu;
 				display->MenuGotoFilePlayer(filePlayer.getCurrentOrderedProgramList());
-#ifdef DEBUGOUTPUT
-				printf("Goto file player menu\n");
-#endif
 			}
 			else if (selection == 1)
 			{
@@ -731,25 +730,16 @@ void ManagementInterface::emitEnterButtonPressed()
 				for (auto& app : appsHandler.getInstalledAppList())
 					appNames.push_back(app.name);
 				display->MenuGotoApps(appNames);
-#ifdef DEBUGOUTPUT
-				printf("Goto apps menu\n");
-#endif
 			}
 			else if (selection == 2)
 			{
-				currentMenu = Menus::SettingsMenu;
-				display->MenuGotoSettings();
-#ifdef DEBUGOUTPUT
-				printf("Goto settings menu\n");
-#endif
+				currentMenu = Menus::InformationMenu;
+				display->MenuGotoInformation();
 			}
 			else if (selection == 3)
 			{
-				currentMenu = Menus::InformationMenu;
-				display->MenuGotoInformation();
-#ifdef DEBUGOUTPUT
-				printf("Goto information menu\n");
-#endif
+				currentMenu = Menus::SettingsMenu;
+				display->MenuGotoSettings();
 			}
 		}
 		else if (currentMenu == Menus::FilePlayerMenu)
@@ -760,14 +750,107 @@ void ManagementInterface::emitEnterButtonPressed()
 
 				std::string _currentProgramName = filePlayer.getCurrentProgramName();
 
-#ifdef DEBUGOUTPUT
-				printf("Play file from menu %d %s\n", newFile != _currentProgramName, newFile.c_str());
-#endif
-
 				if (newFile != _currentProgramName)
 					filePlayer.playFile(newFile);
 				else
 					filePlayer.playButtonPress();
+			}
+		}
+		else if (currentMenu == Menus::SettingsMenu)
+		{
+			int selection = display->MenuGetSelection();
+			if (selection == 0)
+			{
+				currentMenu = Menus::SettingsWiredNetworkMenu;
+				display->MenuGotoSettingsWiredNetwork();
+			}
+			else if (selection == 1)
+			{
+				currentMenu = Menus::SettingsWifiNetworkMenu;
+				display->MenuGotoSettingsWiredNetwork();
+			}
+			else if (selection == 2)
+			{
+				currentMenu = Menus::SettingsDacName;
+				//display->MenuGotoSettingsWiredNetwork();
+			}
+			else if (selection == 3)
+			{
+				currentMenu = Menus::SettingsDmxMenu;
+				display->MenuGotoSettingsDmx();
+			}
+		}
+		else if (currentMenu == Menus::SettingsWiredNetworkMenu)
+		{
+			int selection = display->MenuGetSelection();
+			if (selection == 0)
+			{
+				currentMenu = Menus::SettingsWiredNetworkIpMethod;
+				display->MenuGotoSettingsWiredNetworkIpMethod();
+			}
+		}
+		else if (currentMenu == Menus::SettingsWiredNetworkIpMethod)
+		{
+			int selection = display->MenuGetSelection();
+			if (selection == 0)
+			{
+				// Todo select auto IP, ask for confirm
+				//currentMenu = Menus::SettingsWiredNetworkMenu;
+				//display->MenuGotoSettingsWiredNetworkIpMethod();
+			}
+			if (selection == 1)
+			{
+				// Todo select manual IP
+				currentMenu = Menus::SettingsWiredNetworkIpAddress;
+				display->MenuGotoSettingsWiredNetworkIpAddress(settingsWiredIpAddr.c_str());
+			}
+		}
+		else if (currentMenu == Menus::SettingsWiredNetworkIpAddress)
+		{
+			display->MenuButtonEnter();
+		}
+		else if (currentMenu == Menus::SettingsWifiNetworkMenu)
+		{
+			// todo
+			int selection = display->MenuGetSelection();
+			if (selection == 0)
+			{
+				//currentMenu = Menus::SettingsWiredNetworkMenu;
+				//display->MenuGotoSettingsWiredNetwork();
+			}
+			else if (selection == 1)
+			{
+				//currentMenu = Menus::SettingsWifiNetworkMenu;
+				//display->MenuGotoSettingsWiredNetwork();
+			}
+			else if (selection == 2)
+			{
+				//currentMenu = Menus::SettingsWifiNetworkMenu;
+				//display->MenuGotoSettingsWiredNetwork();
+			}
+			else if (selection == 3)
+			{
+				//currentMenu = Menus::SettingsWifiNetworkMenu;
+				//display->MenuGotoSettingsWiredNetwork();
+			}
+		}
+		else if (currentMenu == Menus::SettingsDacName)
+		{
+			// todo
+		}
+		else if (currentMenu == Menus::SettingsDmxMenu)
+		{
+			// todo
+			int selection = display->MenuGetSelection();
+			if (selection == 0)
+			{
+				//currentMenu = Menus::SettingsWiredNetworkMenu;
+				//display->MenuGotoSettingsWiredNetwork();
+			}
+			else if (selection == 1)
+			{
+				//currentMenu = Menus::SettingsWifiNetworkMenu;
+				//display->MenuGotoSettingsWiredNetwork();
 			}
 		}
 	}
@@ -788,11 +871,41 @@ void ManagementInterface::emitEscButtonPressed()
 #endif
 
 	playButtonPresses = 0;
-	filePlayer.stopButtonPress();
-	currentMenu = Menus::MainMenu;
 
 	if (display)
-		display->MenuGotoMain();
+	{
+		if (
+		currentMenu == Menus::SettingsWiredNetworkMenu ||
+		currentMenu == Menus::SettingsWifiNetworkMenu ||
+		currentMenu == Menus::SettingsDacName ||
+		currentMenu == Menus::SettingsDmxMenu)
+		{
+			currentMenu = Menus::SettingsMenu;
+			display->MenuGotoSettings();
+		}
+		else if (
+		currentMenu == Menus::SettingsWiredNetworkIpMethod || 
+		currentMenu == Menus::SettingsWiredNetworkIpAddress)
+		{
+			currentMenu = Menus::SettingsWiredNetworkMenu;
+			display->MenuGotoSettingsWiredNetwork();
+		}
+		else
+		{
+			// Any other menu just goes back to main
+			playButtonPresses = 0;
+			filePlayer.stopButtonPress();
+			currentMenu = Menus::MainMenu;
+			display->MenuGotoMain();
+		}
+	}
+	else
+	{
+		// Todo make proper menu work even without a display.
+		playButtonPresses = 0;
+		filePlayer.stopButtonPress();
+		currentMenu = Menus::MainMenu;
+	}
 }
 
 void ManagementInterface::emitUpButtonPressed()

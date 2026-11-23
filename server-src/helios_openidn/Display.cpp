@@ -86,6 +86,7 @@ void Display::MenuUpdateHeader(bool update)
 		canvas.drawBitmap1(2, 2, 8, 8, playImage);
 		canvas.printFixed(10, 2, "DMX");
 	}
+	// todo force-stop state indication
 	else
 	{
 
@@ -102,28 +103,68 @@ void Display::MenuUpdateHeader(bool update)
 
 void Display::MenuButtonUp()
 {
-	if (currentMenu == Menus::InformationMenu)
+	if (
+	currentMenu == Menus::SettingsDacName ||
+	currentMenu == Menus::SettingsWiredNetworkIpAddress)
 	{
+		// Menu page with text input form
+		if (inputStringType == STRING_INPUT_TYPE_IPADDR)
+		{
+			for (int i = 0; i < STRING_INPUT_NUM_IPADDR_CHARS; i++)
+			{
+				if (inputString[inputStringPosition] == inputCharactersIpAddress[i])
+				{
+					if (i == STRING_INPUT_NUM_IPADDR_CHARS - 1)
+						inputString[inputStringPosition] = inputCharactersIpAddress[0];
+					else
+						inputString[inputStringPosition] = inputCharactersIpAddress[i + 1];
+				}
+			}
+		}
+		MenuGotoStringInput();
+	}
+	else if (currentMenu == Menus::InformationMenu)
+	{
+		// Menu page with static text that can be scrolled
 		staticMenuPosition--;
 		if (staticMenuPosition < 0)
 			staticMenuPosition = NUM_MENU_ITEMS_INFORMATION - 3;
 
 		MenuGotoInformation();
-		return;
 	}
-
-	if (menu)
+	else if (menu)
 	{
+		// Menu page with submenu
 		menu->up();
-		menu->show(canvas);
-		display->drawCanvas(0, 0, canvas);
+		DrawCurrentMenuInDefaultWay(false, false);
 	}
 }
 
 void Display::MenuButtonDown()
 {
-	if (currentMenu == Menus::InformationMenu)
+	if (
+	currentMenu == Menus::SettingsDacName ||
+	currentMenu == Menus::SettingsWiredNetworkIpAddress)
 	{
+		// Menu page with text input form
+		if (inputStringType == STRING_INPUT_TYPE_IPADDR)
+		{
+			for (int i = 0; i < STRING_INPUT_NUM_IPADDR_CHARS; i++)
+			{
+				if (inputString[inputStringPosition] == inputCharactersIpAddress[i])
+				{
+					if (i == 0)
+						inputString[inputStringPosition] = inputCharactersIpAddress[STRING_INPUT_NUM_IPADDR_CHARS];
+					else
+						inputString[inputStringPosition] = inputCharactersIpAddress[i - 1];
+				}
+			}
+		}
+		MenuGotoStringInput();
+	}
+	else if (currentMenu == Menus::InformationMenu)
+	{
+		// Menu page with static text that can be scrolled
 		staticMenuPosition++;
 		if (staticMenuPosition > NUM_MENU_ITEMS_INFORMATION - 3)
 			staticMenuPosition = 0;
@@ -131,18 +172,26 @@ void Display::MenuButtonDown()
 		MenuGotoInformation();
 		return;
 	}
-
-	if (menu)
+	else if (menu)
 	{
+		// Menu page with submenu
 		menu->down();
-		menu->show(canvas);
-		display->drawCanvas(0, 0, canvas);
+		DrawCurrentMenuInDefaultWay(false, false);
 	}
 }
 
 void Display::MenuButtonEnter()
 {
-
+	if (
+		currentMenu == Menus::SettingsDacName ||
+		currentMenu == Menus::SettingsWiredNetworkIpAddress)
+	{
+		// Menu page with text input form
+		inputStringPosition++;
+		if (inputStringPosition > 23)
+			inputStringPosition = 0;
+		MenuGotoStringInput();
+	}
 }
 
 void Display::MenuGotoMain()
@@ -150,13 +199,7 @@ void Display::MenuGotoMain()
 	std::lock_guard<std::mutex> lock(threadLock);
 
 	menu = std::make_unique<LcdGfxMenu>(menuItemsMain, NUM_MENU_ITEMS_MAIN, (NanoRect) { { 0, 8 }, { 0,0 } });
-
-	canvas.clear();
-	MenuUpdateHeader(false);
-	MenuUpdateMainFooter(false);
-	menu->show(canvas);
-	display->drawCanvas(0, 0, canvas);
-
+	DrawCurrentMenuInDefaultWay(true, true);
 	currentMenu = Menus::MainMenu;
 }
 
@@ -165,22 +208,63 @@ void Display::MenuGotoSettings()
 	std::lock_guard<std::mutex> lock(threadLock);
 
 	menu = std::make_unique<LcdGfxMenu>(menuItemsSettings, NUM_MENU_ITEMS_SETTINGS, (NanoRect) { { 0, 8 }, { 0,0 } });
-
-	canvas.clear();
-	MenuUpdateHeader(false);
-	menu->show(canvas);
-	display->drawCanvas(0, 0, canvas);
-
+	DrawCurrentMenuInDefaultWay(true, false);
 	currentMenu = Menus::SettingsMenu;
+}
+
+void Display::MenuGotoSettingsWiredNetwork()
+{
+	std::lock_guard<std::mutex> lock(threadLock);
+
+	menu = std::make_unique<LcdGfxMenu>(menuItemsSettingsWiredNetwork, NUM_MENU_ITEMS_SETTINGS_WIREDNETWORK, (NanoRect) { { 0, 8 }, { 0,0 } });
+	DrawCurrentMenuInDefaultWay(true, false);
+	currentMenu = Menus::SettingsWiredNetworkMenu;
+}
+
+void Display::MenuGotoSettingsWiredNetworkIpMethod()
+{
+	std::lock_guard<std::mutex> lock(threadLock);
+
+	menu = std::make_unique<LcdGfxMenu>(menuItemsSettingsIpMethod, NUM_MENU_ITEMS_SETTINGS_IPMETHOD, (NanoRect) { { 0, 8 }, { 0,0 } });
+	DrawCurrentMenuInDefaultWay(true, false);
+	currentMenu = Menus::SettingsWiredNetworkIpMethod;
+}
+
+void Display::MenuGotoSettingsWiredNetworkIpAddress(char* currentIpAddress)
+{
+	currentMenu = Menus::SettingsWiredNetworkIpAddress;
+	inputStringPosition = 0;
+	memcpy(inputString, currentIpAddress, 24);
+	inputString[23] = 0;
+	inputStringType = STRING_INPUT_TYPE_IPADDR;
+	MenuGotoStringInput();
+}
+
+void Display::MenuGotoSettingsWifiNetwork()
+{
+	std::lock_guard<std::mutex> lock(threadLock);
+
+	menu = std::make_unique<LcdGfxMenu>(menuItemsSettingsWifiNetwork, NUM_MENU_ITEMS_SETTINGS_WIFINETWORK, (NanoRect) { { 0, 8 }, { 0,0 } });
+	DrawCurrentMenuInDefaultWay(true, false);
+	currentMenu = Menus::SettingsWifiNetworkMenu;
+}
+
+void Display::MenuGotoSettingsDmx()
+{
+	std::lock_guard<std::mutex> lock(threadLock);
+
+	menu = std::make_unique<LcdGfxMenu>(menuItemsSettingsDmx, NUM_MENU_ITEMS_SETTINGS_DMX, (NanoRect) { { 0, 8 }, { 0,0 } });
+	DrawCurrentMenuInDefaultWay(true, false);
+	currentMenu = Menus::SettingsDmxMenu;
 }
 
 void Display::MenuGotoApps(std::vector<std::string> apps)
 {
 	std::lock_guard<std::mutex> lock(threadLock);
 
-	canvas.clear();
-	MenuUpdateHeader(false);
-	display->drawCanvas(0, 0, canvas);
+	//canvas.clear();
+	//MenuUpdateHeader(false);
+	//display->drawCanvas(0, 0, canvas);
 
 	int i = 0;
 	menuItemsAppsVector.clear();
@@ -195,8 +279,7 @@ void Display::MenuGotoApps(std::vector<std::string> apps)
 	}
 
 	menu = std::make_unique<LcdGfxMenu>(menuItemsAppsVector.data(), menuItemsAppsVector.size(), (NanoRect) { { 0, 8 }, { 0,0 } });
-	menu->show(canvas);
-	display->drawCanvas(0, 0, canvas);
+	DrawCurrentMenuInDefaultWay(true, false);
 
 	currentMenu = Menus::AppsMenu;
 }
@@ -226,9 +309,9 @@ void Display::MenuGotoFilePlayer(std::vector<std::string> programs)
 {
 	std::lock_guard<std::mutex> lock(threadLock);
 
-	canvas.clear();
-	MenuUpdateHeader(false);
-	display->drawCanvas(0, 0, canvas);
+	//canvas.clear();
+	//MenuUpdateHeader(false);
+	//display->drawCanvas(0, 0, canvas);
 
 	int i = 0;
 	int selection = 0;
@@ -250,8 +333,7 @@ void Display::MenuGotoFilePlayer(std::vector<std::string> programs)
 	}
 
 	menu = std::make_unique<LcdGfxMenu>(menuItemsFilePlayerVector.data(), menuItemsFilePlayerVector.size(), (NanoRect) { { 0, 8 }, {0,0} });
-	menu->show(canvas);
-	display->drawCanvas(0, 0, canvas);
+	DrawCurrentMenuInDefaultWay(true, false);
 
 	currentMenu = Menus::FilePlayerMenu;
 }
@@ -291,9 +373,6 @@ void Display::MenuGotoInformation()
 	}
 
 	DrawScrollIndicator();
-
-	//menu = std::make_unique<LcdGfxMenu>(menuItemsInformation, NUM_MENU_ITEMS_INFORMATION, (NanoRect) { { 0, 8 }, { 0,0 } });
-	//menu->show(canvas);
 
 	display->drawCanvas(0, 0, canvas);
 
@@ -394,9 +473,58 @@ void Display::SetCurrentPlayingProgram(std::string _currentPlayingProgram)
 	currentPlayingProgram = _currentPlayingProgram;
 }
 
+void Display::MenuGotoStringInput()
+{
+	std::lock_guard<std::mutex> lock(threadLock);
+
+	canvas.clear();
+	MenuUpdateHeader(false);
+
+	canvas.printFixed(4, 32, ""); // To set text cursor
+	for (int i = 0; i < 24; i++)
+	{
+		if (inputStringPosition == i)
+		{
+			canvas.setColor(0);
+			canvas.setBackground(1);
+		}
+		else
+		{
+			canvas.setColor(1);
+			canvas.setBackground(0);
+		}
+		canvas.printChar(inputString[i]);
+	}
+
+	DrawScrollIndicator();
+
+	display->drawCanvas(0, 0, canvas);
+}
+
+void Display::MenuGotoSettingsConfirm()
+{
+	std::lock_guard<std::mutex> lock(threadLock);
+	// todo
+}
+
 void Display::DrawScrollIndicator()
 {
 	canvas.drawBitmap1(canvas.width() - 8, canvas.height() - 8, 8, 8, scrollImage);
+}
+
+void Display::DrawCurrentMenuInDefaultWay(bool refreshHeader, bool showFooter)
+{
+	if (refreshHeader)
+	{
+		canvas.clear();
+		MenuUpdateHeader(false);
+	}
+	if (showFooter)
+	{
+		MenuUpdateMainFooter(false);
+	}
+	menu->show(canvas);
+	display->drawCanvas(0, 0, canvas);
 }
 
 

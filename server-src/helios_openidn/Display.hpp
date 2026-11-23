@@ -1,27 +1,50 @@
 #pragma once
 
 #include <map>
+#include <cstdio>
 #include "thirdparty/lcdgfx/src/lcdgfx.h"
 #include "lcdgfx_gui.h"
 #include "FilePlayer.hpp"
 
-// Todo move these into a common header, duplicated from ManagementInterface.hpp:
+// Todo move these into a common header, currently duplicated from ManagementInterface.hpp:
 #define OUTPUT_MODE_IDN 0
 #define OUTPUT_MODE_USB 1
 #define OUTPUT_MODE_FILE 2
 #define OUTPUT_MODE_DMX 3
+#define OUTPUT_MODE_FORCESTOP 4
+
+// In fact.. todo: refactor this whole menu mess
 
 #define NUM_MENU_ITEMS_INFORMATION 7
 #define NUM_MENU_ITEMS_MAIN 4
-#define NUM_MENU_ITEMS_SETTINGS 1
+#define NUM_MENU_ITEMS_SETTINGS 4
+#define NUM_MENU_ITEMS_SETTINGS_WIREDNETWORK 1
+#define NUM_MENU_ITEMS_SETTINGS_IPMETHOD 2
+#define NUM_MENU_ITEMS_SETTINGS_WIFINETWORK 3
+#define NUM_MENU_ITEMS_SETTINGS_DMX 2
+
+#define STRING_INPUT_TYPE_ASCII 1
+#define STRING_INPUT_TYPE_IPADDR 2
+#define STRING_INPUT_TYPE_NUMBER 3
+#define STRING_INPUT_NUM_IPADDR_CHARS 11
+#define STRING_INPUT_NUM_NAME_CHARS (26*2+10+11)
 
 enum Menus 
 {
 	MainMenu,
-	FilePlayerMenu,
-	AppsMenu,
-	SettingsMenu,
-	InformationMenu
+		FilePlayerMenu,
+		AppsMenu,
+		SettingsMenu,
+			SettingsWiredNetworkMenu,
+				SettingsWiredNetworkIpMethod,
+					SettingsWiredNetworkIpAddress,
+						SettingsWiredNetworkIpAddressConfirm,
+			SettingsWifiNetworkMenu,
+				SettingsWifiNetworkIpMethod,
+					SettingsWifiNetworkIpAddress,
+			SettingsDacName,
+			SettingsDmxMenu,
+		InformationMenu
 };
 
 class Display
@@ -37,6 +60,11 @@ public:
 	void MenuButtonEnter();
 	void MenuGotoMain();
 	void MenuGotoSettings();
+	void MenuGotoSettingsWiredNetwork();
+	void MenuGotoSettingsWiredNetworkIpMethod();
+	void MenuGotoSettingsWiredNetworkIpAddress(char* currentIpAddress);
+	void MenuGotoSettingsWifiNetwork();
+	void MenuGotoSettingsDmx();
 	void MenuGotoApps(std::vector<std::string> apps);
 	void MenuGotoFilePlayer(std::vector<std::string> programs);
 	void MenuGotoInformation();
@@ -51,7 +79,6 @@ public:
 	void SetFirmwareVersion(std::string _version);
 	void SetDmxAddress(int _dmxChannel, int _dmxUniverse);
 	void SetCurrentPlayingProgram(std::string currentPlayingProgram);
-
 
 
 private:
@@ -87,25 +114,55 @@ private:
 	std::string currentPlayingProgram = "";
 	std::mutex threadLock;
 	int staticMenuPosition = 0;
+	char inputString[24] = "";
+	int inputStringType = STRING_INPUT_TYPE_ASCII;
+	int inputStringPosition = 0;
 
 	const char* menuItemsMain[NUM_MENU_ITEMS_MAIN] =
 	{
-		"File Player",
-		"Apps",
-		"Settings",
-		"Information"
+		new char[24] { "File Player" },
+		new char[24] { "Apps" },
+		new char[24] { "Information" },
+		new char[24] { "Settings" }
 	};
 
 	const char* menuItemsSettings[NUM_MENU_ITEMS_SETTINGS] =
+	{	
+		new char[24] { "Wired Network" },
+		new char[24] { "WiFi Network" },
+		new char[24] { "DAC Name" },
+		new char[24] { "DMX" }
+	};
+
+	const char* menuItemsSettingsWiredNetwork[NUM_MENU_ITEMS_SETTINGS_WIREDNETWORK] =
+	{	
+		new char[24] { "IP Address" },
+	};
+
+	const char* menuItemsSettingsIpMethod[NUM_MENU_ITEMS_SETTINGS_IPMETHOD] =
 	{
-		"ETH IP Address",
+		new char[24] { "Auto (DHCP)" },
+		new char[24] { "Manual IP Addr." }
+	};
+
+	const char* menuItemsSettingsWifiNetwork[NUM_MENU_ITEMS_SETTINGS_WIFINETWORK] =
+	{	
+		new char[24] { "Name (SSID)" },
+		new char[24] { "Password" },
+		new char[24] { "IP Address" }
+	};
+
+	const char* menuItemsSettingsDmx[NUM_MENU_ITEMS_SETTINGS_DMX] =
+	{	
+		new char[24] { "Universe" },
+		new char[24] { "Address" }
 	};
 
 	const char* menuItemsInformation[NUM_MENU_ITEMS_INFORMATION]
 	{
-		"Ethernet:",
+		new char[24] { "Ethernet:" },
 		ipAddrEthernetString,
-		"Wi-Fi:",
+		new char[24] { "Wi-Fi:" },
 		ipAddrWifiString,
 		dmxChannelString,
 		dmxUniverseString,
@@ -116,6 +173,12 @@ private:
 	const char* noAppsFoundText = "No apps installed";
 
 	void DrawScrollIndicator();
+	void DrawCurrentMenuInDefaultWay(bool refreshHeader, bool showFooter);
+	void MenuGotoStringInput();
+	void MenuGotoSettingsConfirm();
+
+	const char inputCharactersIpAddress[STRING_INPUT_NUM_IPADDR_CHARS+1] = "0123456789.";
+	const char inputCharactersName[STRING_INPUT_NUM_NAME_CHARS+1] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ _.,!?;:'\"-";
 
 };
 
