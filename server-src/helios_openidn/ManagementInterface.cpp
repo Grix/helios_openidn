@@ -800,9 +800,12 @@ void ManagementInterface::emitEnterButtonPressed()
 			}
 			if (selection == 1)
 			{
-				// Todo select manual IP
 				currentMenu = Menus::SettingsWiredNetworkIpAddress;
-				display->MenuGotoSettingsWiredNetworkIpAddress(settingsWiredIpAddr.c_str());
+				int dummy;
+				if (settingsWiredIpAddr.length() >= 8)
+					display->MenuGotoSettingsWiredNetworkIpAddress(settingsWiredIpAddr.c_str());
+				else
+					display->MenuGotoSettingsWiredNetworkIpAddress("192.168.0.254");
 			}
 		}
 		else if (currentMenu == Menus::SettingsWiredNetworkIpAddress)

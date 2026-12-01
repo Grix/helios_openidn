@@ -62,7 +62,7 @@ public:
 	void MenuGotoSettings();
 	void MenuGotoSettingsWiredNetwork();
 	void MenuGotoSettingsWiredNetworkIpMethod();
-	void MenuGotoSettingsWiredNetworkIpAddress(char* currentIpAddress);
+	void MenuGotoSettingsWiredNetworkIpAddress(const char* currentIpAddress);
 	void MenuGotoSettingsWifiNetwork();
 	void MenuGotoSettingsDmx();
 	void MenuGotoApps(std::vector<std::string> apps);

@@ -36,6 +36,7 @@ Display::Display(bool flipDisplay)
 		display->getInterface().flipVertical(1);
 		display->getInterface().flipHorizontal(1);
 	}
+	display->getInterface().setContrast(50); // todo experiment
 
 	canvas.begin(128, 64, canvasData);
 	canvas.setFixedFont(ssd1306xled_font6x8);
@@ -108,6 +109,7 @@ void Display::MenuButtonUp()
 	currentMenu == Menus::SettingsWiredNetworkIpAddress)
 	{
 		// Menu page with text input form
+		bool foundChar = false;
 		if (inputStringType == STRING_INPUT_TYPE_IPADDR)
 		{
 			for (int i = 0; i < STRING_INPUT_NUM_IPADDR_CHARS; i++)
@@ -118,8 +120,13 @@ void Display::MenuButtonUp()
 						inputString[inputStringPosition] = inputCharactersIpAddress[0];
 					else
 						inputString[inputStringPosition] = inputCharactersIpAddress[i + 1];
+					//printf("CHAR: %c at %d\n", inputString[inputStringPosition], inputStringPosition);
+					foundChar = true;
+					break;
 				}
 			}
+			if (!foundChar)
+				inputString[inputStringPosition] = inputCharactersIpAddress[0];
 		}
 		MenuGotoStringInput();
 	}
@@ -147,6 +154,7 @@ void Display::MenuButtonDown()
 	currentMenu == Menus::SettingsWiredNetworkIpAddress)
 	{
 		// Menu page with text input form
+		bool foundChar = false;
 		if (inputStringType == STRING_INPUT_TYPE_IPADDR)
 		{
 			for (int i = 0; i < STRING_INPUT_NUM_IPADDR_CHARS; i++)
@@ -154,11 +162,16 @@ void Display::MenuButtonDown()
 				if (inputString[inputStringPosition] == inputCharactersIpAddress[i])
 				{
 					if (i == 0)
-						inputString[inputStringPosition] = inputCharactersIpAddress[STRING_INPUT_NUM_IPADDR_CHARS];
+						inputString[inputStringPosition] = inputCharactersIpAddress[STRING_INPUT_NUM_IPADDR_CHARS-1];
 					else
 						inputString[inputStringPosition] = inputCharactersIpAddress[i - 1];
+					foundChar = true;
+					//printf("CHAR: %c at %d\n", inputString[inputStringPosition], inputStringPosition);
+					break;
 				}
 			}
+			if (!foundChar)
+				inputString[inputStringPosition] = inputCharactersIpAddress[0];
 		}
 		MenuGotoStringInput();
 	}
@@ -230,12 +243,12 @@ void Display::MenuGotoSettingsWiredNetworkIpMethod()
 	currentMenu = Menus::SettingsWiredNetworkIpMethod;
 }
 
-void Display::MenuGotoSettingsWiredNetworkIpAddress(char* currentIpAddress)
+void Display::MenuGotoSettingsWiredNetworkIpAddress(const char* currentIpAddress)
 {
 	currentMenu = Menus::SettingsWiredNetworkIpAddress;
 	inputStringPosition = 0;
-	memcpy(inputString, currentIpAddress, 24);
-	inputString[23] = 0;
+	snprintf(inputString, 24, "%s", currentIpAddress);
+	//inputString[23] = 0;
 	inputStringType = STRING_INPUT_TYPE_IPADDR;
 	MenuGotoStringInput();
 }
@@ -480,7 +493,9 @@ void Display::MenuGotoStringInput()
 	canvas.clear();
 	MenuUpdateHeader(false);
 
-	canvas.printFixed(4, 32, ""); // To set text cursor
+	canvas.printFixed(4, 32, ""); // to set initial cursor position
+	//lcdint_t xPos = 4;
+	//char singleCharArray[2] = { 0,0 };
 	for (int i = 0; i < 24; i++)
 	{
 		if (inputStringPosition == i)
@@ -490,13 +505,21 @@ void Display::MenuGotoStringInput()
 		}
 		else
 		{
+			if (inputString[i] == 0)
+				break;
 			canvas.setColor(1);
 			canvas.setBackground(0);
 		}
-		canvas.printChar(inputString[i]);
+		if (inputString[i] == 0)
+			canvas.printChar(' ');
+		else
+			canvas.printChar(inputString[i]);
+		//singleCharArray[0] = inputString[i];
+		//canvas.printFixed(xPos, 32, singleCharArray);
+		//xPos += canvas.getFont().getHeader().width;
 	}
-
-	DrawScrollIndicator();
+	canvas.setColor(1);
+	canvas.setBackground(0);
 
 	display->drawCanvas(0, 0, canvas);
 }
