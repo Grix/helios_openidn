@@ -26,7 +26,7 @@
 #define STRING_INPUT_TYPE_ASCII 1
 #define STRING_INPUT_TYPE_IPADDR 2
 #define STRING_INPUT_TYPE_NUMBER 3
-#define STRING_INPUT_NUM_IPADDR_CHARS 11
+#define STRING_INPUT_NUM_NUMBER_CHARS 10
 #define STRING_INPUT_NUM_NAME_CHARS (26*2+10+11)
 
 enum Menus 
@@ -62,7 +62,7 @@ public:
 	void MenuGotoSettings();
 	void MenuGotoSettingsWiredNetwork();
 	void MenuGotoSettingsWiredNetworkIpMethod();
-	void MenuGotoSettingsWiredNetworkIpAddress(const char* currentIpAddress);
+	void MenuGotoSettingsWiredNetworkIpAddress(unsigned int currentIpAddress);
 	void MenuGotoSettingsWifiNetwork();
 	void MenuGotoSettingsDmx();
 	void MenuGotoApps(std::vector<std::string> apps);
@@ -172,13 +172,14 @@ private:
 	const char* noFilesFoundText = "No files found";
 	const char* noAppsFoundText = "No apps installed";
 
+	const char inputCharactersNumber[STRING_INPUT_NUM_NUMBER_CHARS + 1] = "0123456789";
+	const char inputCharactersName[STRING_INPUT_NUM_NAME_CHARS + 1] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ _.,!?;:'\"-";
+
 	void DrawScrollIndicator();
 	void DrawCurrentMenuInDefaultWay(bool refreshHeader, bool showFooter);
 	void MenuGotoStringInput();
 	void MenuGotoSettingsConfirm();
-
-	const char inputCharactersIpAddress[STRING_INPUT_NUM_IPADDR_CHARS+1] = "0123456789.";
-	const char inputCharactersName[STRING_INPUT_NUM_NAME_CHARS+1] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ _.,!?;:'\"-";
+	bool StripIpv4Padding(const char* input, char(&out)[16]);
 
 };
 

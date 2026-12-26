@@ -99,7 +99,7 @@ void UsbInterface::outputLoop()
 
 void UsbInterface::interruptUsbReceived(size_t numBytes, unsigned char* buffer)
 {
-    if (buffer[1] == 0x01)
+    if (buffer[0] == 0x01)
     {
         printf("CMD RECVD: STOP\n");
         if (management->devices.size() > 0)
@@ -115,7 +115,7 @@ void UsbInterface::interruptUsbReceived(size_t numBytes, unsigned char* buffer)
         }
         hasStarted = false;
     }
-    else if (buffer[1] == 0x02)
+    else if (buffer[0] == 0x02)
     {
         printf("CMD RECVD: SET SHUTTER\n");
         // Todo?

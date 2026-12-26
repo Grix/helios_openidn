@@ -802,10 +802,16 @@ void ManagementInterface::emitEnterButtonPressed()
 			{
 				currentMenu = Menus::SettingsWiredNetworkIpAddress;
 				int dummy;
-				if (settingsWiredIpAddr.length() >= 8)
-					display->MenuGotoSettingsWiredNetworkIpAddress(settingsWiredIpAddr.c_str());
+				struct in_addr ipAddr;
+				if (	settingsWiredIpAddr.length() >= 8 && (inet_pton(AF_INET, settingsWiredIpAddr.c_str(), &ipAddr) == 1))
+				{
+					display->MenuGotoSettingsWiredNetworkIpAddress(ipAddr.s_addr);
+				}
 				else
-					display->MenuGotoSettingsWiredNetworkIpAddress("192.168.0.254");
+				{
+					inet_pton(AF_INET, "192.168.0.254", &ipAddr); // default
+					display->MenuGotoSettingsWiredNetworkIpAddress(ipAddr.s_addr);
+				}
 			}
 		}
 		else if (currentMenu == Menus::SettingsWiredNetworkIpAddress)

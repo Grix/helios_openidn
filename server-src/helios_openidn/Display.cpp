@@ -112,21 +112,29 @@ void Display::MenuButtonUp()
 		bool foundChar = false;
 		if (inputStringType == STRING_INPUT_TYPE_IPADDR)
 		{
-			for (int i = 0; i < STRING_INPUT_NUM_IPADDR_CHARS; i++)
+			int numValidDigits = STRING_INPUT_NUM_NUMBER_CHARS;
+			if (inputStringPosition % 4 == 0)
+				numValidDigits = 3;
+			else if (inputStringPosition % 4 == 1 && inputString[inputStringPosition - 1] == '2')
+				numValidDigits = 6;
+			else if (inputStringPosition % 4 == 2 && inputString[inputStringPosition - 1] == '5')
+				numValidDigits = 6;
+
+			for (int i = 0; i < numValidDigits; i++)
 			{
-				if (inputString[inputStringPosition] == inputCharactersIpAddress[i])
+				if (inputString[inputStringPosition] == inputCharactersNumber[i])
 				{
-					if (i == STRING_INPUT_NUM_IPADDR_CHARS - 1)
-						inputString[inputStringPosition] = inputCharactersIpAddress[0];
+					if (i == numValidDigits - 1)
+						inputString[inputStringPosition] = inputCharactersNumber[0];
 					else
-						inputString[inputStringPosition] = inputCharactersIpAddress[i + 1];
+						inputString[inputStringPosition] = inputCharactersNumber[i + 1];
 					//printf("CHAR: %c at %d\n", inputString[inputStringPosition], inputStringPosition);
 					foundChar = true;
 					break;
 				}
 			}
 			if (!foundChar)
-				inputString[inputStringPosition] = inputCharactersIpAddress[0];
+				inputString[inputStringPosition] = inputCharactersNumber[0];
 		}
 		MenuGotoStringInput();
 	}
@@ -157,21 +165,29 @@ void Display::MenuButtonDown()
 		bool foundChar = false;
 		if (inputStringType == STRING_INPUT_TYPE_IPADDR)
 		{
-			for (int i = 0; i < STRING_INPUT_NUM_IPADDR_CHARS; i++)
+			int numValidDigits = STRING_INPUT_NUM_NUMBER_CHARS;
+			if (inputStringPosition % 4 == 0)
+				numValidDigits = 3;
+			else if (inputStringPosition % 4 == 1 && inputString[inputStringPosition - 1] == '2')
+				numValidDigits = 6;
+			else if (inputStringPosition % 4 == 2 && inputString[inputStringPosition - 1] == '5')
+				numValidDigits = 6;
+
+			for (int i = 0; i < numValidDigits; i++)
 			{
-				if (inputString[inputStringPosition] == inputCharactersIpAddress[i])
+				if (inputString[inputStringPosition] == inputCharactersNumber[i])
 				{
 					if (i == 0)
-						inputString[inputStringPosition] = inputCharactersIpAddress[STRING_INPUT_NUM_IPADDR_CHARS-1];
+						inputString[inputStringPosition] = inputCharactersNumber[numValidDigits -1];
 					else
-						inputString[inputStringPosition] = inputCharactersIpAddress[i - 1];
+						inputString[inputStringPosition] = inputCharactersNumber[i - 1];
 					foundChar = true;
 					//printf("CHAR: %c at %d\n", inputString[inputStringPosition], inputStringPosition);
 					break;
 				}
 			}
 			if (!foundChar)
-				inputString[inputStringPosition] = inputCharactersIpAddress[0];
+				inputString[inputStringPosition] = inputCharactersNumber[0];
 		}
 		MenuGotoStringInput();
 	}
@@ -201,6 +217,16 @@ void Display::MenuButtonEnter()
 	{
 		// Menu page with text input form
 		inputStringPosition++;
+
+		if (inputStringType == STRING_INPUT_TYPE_IPADDR)
+		{
+			if (inputStringPosition % 4 == 3) // if at the dot between bytes in IP address, skip it
+				inputStringPosition++;	
+
+			if (inputStringPosition >= 16)
+				inputStringPosition = 0;
+		}
+
 		if (inputStringPosition > 23)
 			inputStringPosition = 0;
 		MenuGotoStringInput();
@@ -243,12 +269,15 @@ void Display::MenuGotoSettingsWiredNetworkIpMethod()
 	currentMenu = Menus::SettingsWiredNetworkIpMethod;
 }
 
-void Display::MenuGotoSettingsWiredNetworkIpAddress(const char* currentIpAddress)
+void Display::MenuGotoSettingsWiredNetworkIpAddress(unsigned int currentIpAddress)
 {
 	currentMenu = Menus::SettingsWiredNetworkIpAddress;
 	inputStringPosition = 0;
-	snprintf(inputString, 24, "%s", currentIpAddress);
-	//inputString[23] = 0;
+	snprintf(inputString, 24, "%03u.%03u.%03u.%03u", 
+		(currentIpAddress >> 0) & 0xFF, 
+		(currentIpAddress >> 8) & 0xFF, 
+		(currentIpAddress >> 16) & 0xFF, 
+		(currentIpAddress >> 24) & 0xFF);
 	inputStringType = STRING_INPUT_TYPE_IPADDR;
 	MenuGotoStringInput();
 }
@@ -486,6 +515,7 @@ void Display::SetCurrentPlayingProgram(std::string _currentPlayingProgram)
 	currentPlayingProgram = _currentPlayingProgram;
 }
 
+
 void Display::MenuGotoStringInput()
 {
 	std::lock_guard<std::mutex> lock(threadLock);
@@ -548,6 +578,36 @@ void Display::DrawCurrentMenuInDefaultWay(bool refreshHeader, bool showFooter)
 	}
 	menu->show(canvas);
 	display->drawCanvas(0, 0, canvas);
+}
+
+
+// "192.168.001.010" -> "192.168.1.10"
+// Returns false if the input is invalid
+bool Display::StripIpv4Padding(const char* input, char(&out)[16])
+{
+	char* output = out;
+
+	for (int i = 0; i < 4; ++i) {
+		if (i > 0) {
+			if (*input != '.') return false;
+			++input;
+			*output++ = '.';
+		}
+
+		int value = 0, digits = 0;
+		while (*input >= '0' && *input <= '9') {
+			if (++digits > 3) return false;
+			value = value * 10 + (*input++ - '0');
+		}
+		if (digits == 0 || value > 255) return false;
+
+		if (value >= 100) *output++ = static_cast<char>('0' + value / 100);
+		if (value >= 10)  *output++ = static_cast<char>('0' + value / 10 % 10);
+		*output++ = static_cast<char>('0' + value % 10);
+	}
+
+	*output = '\0';
+	return *input == '\0';
 }
 
 
