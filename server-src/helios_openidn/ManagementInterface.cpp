@@ -817,6 +817,16 @@ void ManagementInterface::emitEnterButtonPressed()
 		else if (currentMenu == Menus::SettingsWiredNetworkIpAddress)
 		{
 			display->MenuButtonEnter();
+
+			/*inputNumber += 1;
+			if (inputNumber > inputNumberMax)
+				inputNumber = inputNumberMin;
+
+			snprintf(inputString, 16, "%d", inputNumber);
+			inputStringPosition = 16; // outside range, to hide cursor
+
+			char netMaskText[24];
+			MenuGotoStringInput(CidrToNetmask(inputNumber, netMaskText));*/
 		}
 		else if (currentMenu == Menus::SettingsWifiNetworkMenu)
 		{

@@ -38,7 +38,8 @@ enum Menus
 			SettingsWiredNetworkMenu,
 				SettingsWiredNetworkIpMethod,
 					SettingsWiredNetworkIpAddress,
-						SettingsWiredNetworkIpAddressConfirm,
+						SettingsWiredNetworkMask,
+							SettingsWiredNetworkIpAddressConfirm,
 			SettingsWifiNetworkMenu,
 				SettingsWifiNetworkIpMethod,
 					SettingsWifiNetworkIpAddress,
@@ -117,6 +118,9 @@ private:
 	char inputString[24] = "";
 	int inputStringType = STRING_INPUT_TYPE_ASCII;
 	int inputStringPosition = 0;
+	int inputNumber = 0;
+	int inputNumberMax = 255;
+	int inputNumberMin = 0;
 
 	const char* menuItemsMain[NUM_MENU_ITEMS_MAIN] =
 	{
@@ -177,9 +181,10 @@ private:
 
 	void DrawScrollIndicator();
 	void DrawCurrentMenuInDefaultWay(bool refreshHeader, bool showFooter);
-	void MenuGotoStringInput();
+	void MenuGotoStringInput(char* extraText);
 	void MenuGotoSettingsConfirm();
 	bool StripIpv4Padding(const char* input, char(&out)[16]);
+	char* CidrToNetmask(int prefix, char* buf);
 
 };
 

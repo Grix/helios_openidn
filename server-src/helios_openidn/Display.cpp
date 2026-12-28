@@ -138,6 +138,19 @@ void Display::MenuButtonUp()
 		}
 		MenuGotoStringInput();
 	}
+	else if (currentMenu == Menus::SettingsWiredNetworkMask)
+	{
+		// Menu page with numeric input form
+		inputNumber += 1;
+		if (inputNumber > inputNumberMax)
+			inputNumber = inputNumberMin;
+
+		snprintf(inputString, 16, "%d", inputNumber);
+		inputStringPosition = 16; // outside range, to hide cursor
+
+		char netMaskText[24];
+		MenuGotoStringInput(CidrToNetmask(inputNumber, netMaskText));
+	}
 	else if (currentMenu == Menus::InformationMenu)
 	{
 		// Menu page with static text that can be scrolled
@@ -190,6 +203,19 @@ void Display::MenuButtonDown()
 				inputString[inputStringPosition] = inputCharactersNumber[0];
 		}
 		MenuGotoStringInput();
+	}
+	else if (currentMenu == Menus::SettingsWiredNetworkMask)
+	{
+		// Menu page with numeric input form
+		inputNumber -= 1;
+		if (inputNumber < inputNumberMin)
+			inputNumber = inputNumberMax;
+
+		snprintf(inputString, 16, "%d", inputNumber);
+		inputStringPosition = 16; // outside range, to hide cursor
+
+		char netMaskText[24];
+		MenuGotoStringInput(CidrToNetmask(inputNumber, netMaskText));
 	}
 	else if (currentMenu == Menus::InformationMenu)
 	{
@@ -516,14 +542,22 @@ void Display::SetCurrentPlayingProgram(std::string _currentPlayingProgram)
 }
 
 
-void Display::MenuGotoStringInput()
+void Display::MenuGotoStringInput(char* extraText = 0)
 {
 	std::lock_guard<std::mutex> lock(threadLock);
 
 	canvas.clear();
 	MenuUpdateHeader(false);
 
-	canvas.printFixed(4, 32, ""); // to set initial cursor position
+	int yPos = 32;
+
+	if (extraText)
+	{ 
+		canvas.printFixed(4, 24, extraText);
+		yPos += 8;
+	}
+
+	canvas.printFixed(4, yPos, ""); // to set initial cursor position
 	//lcdint_t xPos = 4;
 	//char singleCharArray[2] = { 0,0 };
 	for (int i = 0; i < 24; i++)
@@ -608,6 +642,22 @@ bool Display::StripIpv4Padding(const char* input, char(&out)[16])
 
 	*output = '\0';
 	return *input == '\0';
+}
+
+char* Display::CidrToNetmask(int prefix, char* buf)
+{
+	if (buf == NULL || prefix < 0 || prefix > 32)
+		return NULL;
+
+	/* Shifting a 32-bit value by 32 is undefined, so handle 0 separately */
+	uint32_t mask = (prefix == 0) ? 0 : UINT32_MAX << (32 - prefix);
+
+	snprintf(buf, 16, "%u.%u.%u.%u",
+		(unsigned)((mask >> 24) & 0xFF),
+		(unsigned)((mask >> 16) & 0xFF),
+		(unsigned)((mask >> 8) & 0xFF),
+		(unsigned)(mask & 0xFF));
+	return buf;
 }
 
 
