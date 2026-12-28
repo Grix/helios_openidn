@@ -97,9 +97,9 @@
     <ClCompile Include="server\IDNServer.cpp" />
     <ClCompile Include="server\IDNService.cpp" />
     <ClCompile Include="server\IDNSession.cpp" />
-    <ClCompile Include="Display.cpp" />
     <ClCompile Include="EffectFilter.cpp" />
     <ClCompile Include="AppsHandler.cpp" />
+    <ClCompile Include="MenuInterface.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="thirdparty\lcdgfx\src\lcdgfx.h">
@@ -286,9 +286,10 @@
     <ClInclude Include="server\IDNSession.hpp" />
     <ClInclude Include="server\LLNode.hpp" />
     <ClInclude Include="server\PEVFlags.h" />
-    <ClInclude Include="Display.hpp" />
     <ClInclude Include="EffectFilter.hpp" />
     <ClInclude Include="AppsHandler.hpp" />
+    <ClInclude Include="MenuInterface.hpp" />
+    <ClInclude Include="OutputModes.hpp" />
   </ItemGroup>
   <ItemGroup>
     <Filter Include="thirdparty">

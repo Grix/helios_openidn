@@ -1,4 +1,13 @@
-#include "Display.hpp"
+#include "MenuInterface.hpp"
+#include "AppsHandler.hpp"
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <linux/i2c-dev.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+
+extern FilePlayer filePlayer;
+extern AppsHandler appsHandler;
 
 const PROGMEM uint8_t playImage[8] =
 {
@@ -24,8 +33,27 @@ const PROGMEM uint8_t scrollImage[8] =
 	0b00000000
 };
 
-Display::Display(bool flipDisplay)
+/// <summary>
+/// Checks if a display exists on i2c-1, and if so, initializes it and shows the main menu.
+/// If this is not called or no display is found, the buttons still work for basic file playback.
+/// </summary>
+void MenuInterface::InitDisplay(bool flipDisplay)
 {
+	int file = open("/dev/i2c-1", O_RDWR);
+	if (file < 0)
+		return;
+
+	if (ioctl(file, I2C_SLAVE, 0x3C) < 0)
+	{
+		close(file);
+	}
+
+	char buf[1] = { 0 };
+	bool displayFound = (write(file, buf, 1) == 1);
+	close(file);
+	if (!displayFound)
+		return;
+
 	printf("Creating display at i2c-1\n");
 
 	display = new GraphicsDisplay(-1, { 1, 0x3C, -1, -1, 0 });
@@ -48,7 +76,17 @@ Display::Display(bool flipDisplay)
 	MenuGotoMain();
 }
 
-void Display::FinishInitialization()
+bool MenuInterface::HasDisplay()
+{
+	return display != nullptr;
+}
+
+Menus MenuInterface::GetCurrentMenu()
+{
+	return currentMenu;
+}
+
+void MenuInterface::FinishInitialization()
 {
 	if (!display)
 		return;
@@ -61,7 +99,7 @@ void Display::FinishInitialization()
 
 }
 
-void Display::MenuUpdateHeader(bool update)
+void MenuInterface::MenuUpdateHeader(bool update)
 {
 	canvas.setBackground(0);
 	canvas.setColor(0);
@@ -102,11 +140,228 @@ void Display::MenuUpdateHeader(bool update)
 	}
 }
 
-void Display::MenuButtonUp()
+void MenuInterface::EnterButtonPressed()
 {
-	if (
-	currentMenu == Menus::SettingsDacName ||
-	currentMenu == Menus::SettingsWiredNetworkIpAddress)
+#ifdef DEBUGOUTPUT
+	printf("Enter button. Current menu %d\n", currentMenu);
+#endif
+
+	if (display)
+	{
+		if (currentMenu == Menus::MainMenu)
+		{
+			int selection = MenuGetSelection();
+			if (selection == 0)
+			{
+				MenuGotoFilePlayer(filePlayer.getCurrentOrderedProgramList());
+			}
+			else if (selection == 1)
+			{
+				std::vector<std::string> appNames;
+				for (auto& app : appsHandler.getInstalledAppList())
+					appNames.push_back(app.name);
+				MenuGotoApps(appNames);
+			}
+			else if (selection == 2)
+			{
+				MenuGotoInformation();
+			}
+			else if (selection == 3)
+			{
+				MenuGotoSettings();
+			}
+		}
+		else if (currentMenu == Menus::FilePlayerMenu)
+		{
+			if (!filePlayer.programs.empty())
+			{
+				std::string newFile = MenuGetSelectedFile();
+
+				std::string _currentProgramName = filePlayer.getCurrentProgramName();
+
+				if (newFile != _currentProgramName)
+					filePlayer.playFile(newFile);
+				else
+					filePlayer.playButtonPress();
+			}
+		}
+		else if (currentMenu == Menus::SettingsMenu)
+		{
+			int selection = MenuGetSelection();
+			if (selection == 0)
+			{
+				MenuGotoSettingsWiredNetwork();
+			}
+			else if (selection == 1)
+			{
+				// todo use MenuGotoSettingsWifiNetwork(). For now it shows the wired menu, but entering its items does nothing
+				MenuGotoSettingsWiredNetwork();
+				currentMenu = Menus::SettingsWifiNetworkMenu;
+			}
+			else if (selection == 2)
+			{
+				currentMenu = Menus::SettingsDacName; // todo no page for this yet, the settings menu stays on screen
+				//MenuGotoSettingsWiredNetwork();
+			}
+			else if (selection == 3)
+			{
+				MenuGotoSettingsDmx();
+			}
+		}
+		else if (currentMenu == Menus::SettingsWiredNetworkMenu)
+		{
+			int selection = MenuGetSelection();
+			if (selection == 0)
+			{
+				MenuGotoSettingsWiredNetworkIpMethod();
+			}
+		}
+		else if (currentMenu == Menus::SettingsWiredNetworkIpMethod)
+		{
+			int selection = MenuGetSelection();
+			if (selection == 0)
+			{
+				// Todo select auto IP, ask for confirm
+				//currentMenu = Menus::SettingsWiredNetworkMenu;
+				//MenuGotoSettingsWiredNetworkIpMethod();
+			}
+			if (selection == 1)
+			{
+				int dummy;
+				struct in_addr ipAddr;
+				if (	settingsWiredIpAddr.length() >= 8 && (inet_pton(AF_INET, settingsWiredIpAddr.c_str(), &ipAddr) == 1))
+				{
+					MenuGotoSettingsWiredNetworkIpAddress(ipAddr.s_addr);
+				}
+				else
+				{
+					inet_pton(AF_INET, "192.168.0.254", &ipAddr); // default
+					MenuGotoSettingsWiredNetworkIpAddress(ipAddr.s_addr);
+				}
+			}
+		}
+		else if (currentMenu == Menus::SettingsWiredNetworkIpAddress)
+		{
+			StringInputNextPosition();
+
+			/*inputNumber += 1;
+			if (inputNumber > inputNumberMax)
+				inputNumber = inputNumberMin;
+
+			snprintf(inputString, 16, "%d", inputNumber);
+			inputStringPosition = 16; // outside range, to hide cursor
+
+			char netMaskText[24];
+			MenuGotoStringInput(CidrToNetmask(inputNumber, netMaskText));*/
+		}
+		else if (currentMenu == Menus::SettingsWifiNetworkMenu)
+		{
+			// todo
+			int selection = MenuGetSelection();
+			if (selection == 0)
+			{
+				//currentMenu = Menus::SettingsWiredNetworkMenu;
+				//MenuGotoSettingsWiredNetwork();
+			}
+			else if (selection == 1)
+			{
+				//currentMenu = Menus::SettingsWifiNetworkMenu;
+				//MenuGotoSettingsWiredNetwork();
+			}
+			else if (selection == 2)
+			{
+				//currentMenu = Menus::SettingsWifiNetworkMenu;
+				//MenuGotoSettingsWiredNetwork();
+			}
+			else if (selection == 3)
+			{
+				//currentMenu = Menus::SettingsWifiNetworkMenu;
+				//MenuGotoSettingsWiredNetwork();
+			}
+		}
+		else if (currentMenu == Menus::SettingsDacName)
+		{
+			// todo
+		}
+		else if (currentMenu == Menus::SettingsDmxMenu)
+		{
+			// todo
+			int selection = MenuGetSelection();
+			if (selection == 0)
+			{
+				//currentMenu = Menus::SettingsWiredNetworkMenu;
+				//MenuGotoSettingsWiredNetwork();
+			}
+			else if (selection == 1)
+			{
+				//currentMenu = Menus::SettingsWifiNetworkMenu;
+				//MenuGotoSettingsWiredNetwork();
+			}
+		}
+	}
+	else
+	{
+		// Todo make proper menu work even without a display.
+		// Currently we just simulate it taking two button presses to enter the file menu and play a file.
+		playButtonPresses++;
+		if (playButtonPresses >= 2)
+			filePlayer.playButtonPress();
+	}
+}
+
+void MenuInterface::EscButtonPressed()
+{
+#ifdef DEBUGOUTPUT
+	printf("Esc button\n"); 
+#endif
+
+	playButtonPresses = 0;
+
+	if (display)
+	{
+		if (
+		currentMenu == Menus::SettingsWiredNetworkMenu ||
+		currentMenu == Menus::SettingsWifiNetworkMenu ||
+		currentMenu == Menus::SettingsDacName ||
+		currentMenu == Menus::SettingsDmxMenu)
+		{
+			MenuGotoSettings();
+		}
+		else if (
+		currentMenu == Menus::SettingsWiredNetworkIpMethod || 
+		currentMenu == Menus::SettingsWiredNetworkIpAddress)
+		{
+			MenuGotoSettingsWiredNetwork();
+		}
+		else
+		{
+			// Any other menu just goes back to main
+			playButtonPresses = 0;
+			filePlayer.stopButtonPress();
+			MenuGotoMain();
+		}
+	}
+	else
+	{
+		// Todo make proper menu work even without a display.
+		playButtonPresses = 0;
+		filePlayer.stopButtonPress();
+		currentMenu = Menus::MainMenu;
+	}
+}
+
+void MenuInterface::UpButtonPressed()
+{
+#ifdef DEBUGOUTPUT
+	printf("Up button\n");
+#endif
+
+	filePlayer.upButtonPress();
+
+	if (!display)
+		return;
+
+	if (currentMenu == Menus::SettingsWiredNetworkIpAddress) // todo also SettingsDacName, once it has its own page
 	{
 		// Menu page with text input form
 		bool foundChar = false;
@@ -168,11 +423,18 @@ void Display::MenuButtonUp()
 	}
 }
 
-void Display::MenuButtonDown()
+void MenuInterface::DownButtonPressed()
 {
-	if (
-	currentMenu == Menus::SettingsDacName ||
-	currentMenu == Menus::SettingsWiredNetworkIpAddress)
+#ifdef DEBUGOUTPUT
+	printf("Down button\n");
+#endif
+
+	filePlayer.downButtonPress();
+
+	if (!display)
+		return;
+
+	if (currentMenu == Menus::SettingsWiredNetworkIpAddress) // todo also SettingsDacName, once it has its own page
 	{
 		// Menu page with text input form
 		bool foundChar = false;
@@ -235,31 +497,28 @@ void Display::MenuButtonDown()
 	}
 }
 
-void Display::MenuButtonEnter()
+/// <summary>
+/// Moves the cursor to the next character on a menu page with text input form
+/// </summary>
+void MenuInterface::StringInputNextPosition()
 {
-	if (
-		currentMenu == Menus::SettingsDacName ||
-		currentMenu == Menus::SettingsWiredNetworkIpAddress)
+	inputStringPosition++;
+
+	if (inputStringType == STRING_INPUT_TYPE_IPADDR)
 	{
-		// Menu page with text input form
-		inputStringPosition++;
+		if (inputStringPosition % 4 == 3) // if at the dot between bytes in IP address, skip it
+			inputStringPosition++;	
 
-		if (inputStringType == STRING_INPUT_TYPE_IPADDR)
-		{
-			if (inputStringPosition % 4 == 3) // if at the dot between bytes in IP address, skip it
-				inputStringPosition++;	
-
-			if (inputStringPosition >= 16)
-				inputStringPosition = 0;
-		}
-
-		if (inputStringPosition > 23)
+		if (inputStringPosition >= 16)
 			inputStringPosition = 0;
-		MenuGotoStringInput();
 	}
+
+	if (inputStringPosition > 23)
+		inputStringPosition = 0;
+	MenuGotoStringInput();
 }
 
-void Display::MenuGotoMain()
+void MenuInterface::MenuGotoMain()
 {
 	std::lock_guard<std::mutex> lock(threadLock);
 
@@ -268,7 +527,7 @@ void Display::MenuGotoMain()
 	currentMenu = Menus::MainMenu;
 }
 
-void Display::MenuGotoSettings()
+void MenuInterface::MenuGotoSettings()
 {
 	std::lock_guard<std::mutex> lock(threadLock);
 
@@ -277,7 +536,7 @@ void Display::MenuGotoSettings()
 	currentMenu = Menus::SettingsMenu;
 }
 
-void Display::MenuGotoSettingsWiredNetwork()
+void MenuInterface::MenuGotoSettingsWiredNetwork()
 {
 	std::lock_guard<std::mutex> lock(threadLock);
 
@@ -286,7 +545,7 @@ void Display::MenuGotoSettingsWiredNetwork()
 	currentMenu = Menus::SettingsWiredNetworkMenu;
 }
 
-void Display::MenuGotoSettingsWiredNetworkIpMethod()
+void MenuInterface::MenuGotoSettingsWiredNetworkIpMethod()
 {
 	std::lock_guard<std::mutex> lock(threadLock);
 
@@ -295,7 +554,7 @@ void Display::MenuGotoSettingsWiredNetworkIpMethod()
 	currentMenu = Menus::SettingsWiredNetworkIpMethod;
 }
 
-void Display::MenuGotoSettingsWiredNetworkIpAddress(unsigned int currentIpAddress)
+void MenuInterface::MenuGotoSettingsWiredNetworkIpAddress(unsigned int currentIpAddress)
 {
 	currentMenu = Menus::SettingsWiredNetworkIpAddress;
 	inputStringPosition = 0;
@@ -308,7 +567,7 @@ void Display::MenuGotoSettingsWiredNetworkIpAddress(unsigned int currentIpAddres
 	MenuGotoStringInput();
 }
 
-void Display::MenuGotoSettingsWifiNetwork()
+void MenuInterface::MenuGotoSettingsWifiNetwork()
 {
 	std::lock_guard<std::mutex> lock(threadLock);
 
@@ -317,7 +576,7 @@ void Display::MenuGotoSettingsWifiNetwork()
 	currentMenu = Menus::SettingsWifiNetworkMenu;
 }
 
-void Display::MenuGotoSettingsDmx()
+void MenuInterface::MenuGotoSettingsDmx()
 {
 	std::lock_guard<std::mutex> lock(threadLock);
 
@@ -326,7 +585,7 @@ void Display::MenuGotoSettingsDmx()
 	currentMenu = Menus::SettingsDmxMenu;
 }
 
-void Display::MenuGotoApps(std::vector<std::string> apps)
+void MenuInterface::MenuGotoApps(std::vector<std::string> apps)
 {
 	std::lock_guard<std::mutex> lock(threadLock);
 
@@ -334,12 +593,11 @@ void Display::MenuGotoApps(std::vector<std::string> apps)
 	//MenuUpdateHeader(false);
 	//display->drawCanvas(0, 0, canvas);
 
-	int i = 0;
+	appsMenuNames = apps; // the menu only stores pointers to the names, so they must be kept
 	menuItemsAppsVector.clear();
-	for (auto& appEntry : apps)
+	for (auto& appEntry : appsMenuNames)
 	{
 		menuItemsAppsVector.push_back(appEntry.c_str());
-		i++;
 	}
 	if (menuItemsAppsVector.size() == 0)
 	{
@@ -352,7 +610,7 @@ void Display::MenuGotoApps(std::vector<std::string> apps)
 	currentMenu = Menus::AppsMenu;
 }
 
-void Display::MenuUpdateMainFooter(bool update)
+void MenuInterface::MenuUpdateMainFooter(bool update)
 {
 	canvas.setBackground(0);
 	canvas.setColor(0);
@@ -373,7 +631,7 @@ void Display::MenuUpdateMainFooter(bool update)
 	}
 }
 
-void Display::MenuGotoFilePlayer(std::vector<std::string> programs)
+void MenuInterface::MenuGotoFilePlayer(std::vector<std::string> programs)
 {
 	std::lock_guard<std::mutex> lock(threadLock);
 
@@ -381,19 +639,11 @@ void Display::MenuGotoFilePlayer(std::vector<std::string> programs)
 	//MenuUpdateHeader(false);
 	//display->drawCanvas(0, 0, canvas);
 
-	int i = 0;
-	int selection = 0;
-	size_t numFiles = menuItemsFilePlayerVector.size();
-	if (numFiles != programs.size() || numFiles <= 3)
+	filePlayerMenuNames = programs; // the menu only stores pointers to the names, so they must be kept
+	menuItemsFilePlayerVector.clear();
+	for (auto& programEntry : filePlayerMenuNames)
 	{
-		menuItemsFilePlayerVector.clear();
-		for (auto& programEntry : programs)
-		{
-			if (programEntry == currentPlayingProgram)
-				selection = i;
-			menuItemsFilePlayerVector.push_back(programEntry.c_str());
-			i++;
-		}
+		menuItemsFilePlayerVector.push_back(programEntry.c_str());
 	}
 	if (menuItemsFilePlayerVector.size() == 0)
 	{
@@ -406,7 +656,7 @@ void Display::MenuGotoFilePlayer(std::vector<std::string> programs)
 	currentMenu = Menus::FilePlayerMenu;
 }
 
-void Display::MenuGotoInformation()
+void MenuInterface::MenuGotoInformation()
 {
 	std::lock_guard<std::mutex> lock(threadLock);
 
@@ -447,7 +697,7 @@ void Display::MenuGotoInformation()
 	currentMenu = Menus::InformationMenu;
 }
 
-int Display::MenuGetSelection()
+int MenuInterface::MenuGetSelection()
 {
 	if (menu)
 		return menu->selection();
@@ -455,7 +705,7 @@ int Display::MenuGetSelection()
 		return 0;
 }
 
-std::string Display::MenuGetSelectedFile()
+std::string MenuInterface::MenuGetSelectedFile()
 {
 	if (currentMenu == Menus::FilePlayerMenu)
 	{
@@ -471,8 +721,11 @@ std::string Display::MenuGetSelectedFile()
 	return std::string("");
 }
 
-void Display::SetMode(int _mode)
+void MenuInterface::SetMode(int _mode)
 {
+	if (!display)
+		return;
+
 	if (_mode == mode)
 		return;
 
@@ -482,8 +735,11 @@ void Display::SetMode(int _mode)
 	MenuUpdateHeader(true);
 }
 
-void Display::SetIpAddrEthernet(std::string _ipAddrEthernet, int _subnetCidr)
+void MenuInterface::SetIpAddrEthernet(std::string _ipAddrEthernet, int _subnetCidr)
 {
+	if (!display)
+		return;
+
 	if (_ipAddrEthernet == ipAddrEthernet && _subnetCidr == ipAddrEthernetSubnetCidr)
 		return;
 
@@ -495,8 +751,11 @@ void Display::SetIpAddrEthernet(std::string _ipAddrEthernet, int _subnetCidr)
 		MenuUpdateMainFooter(true);
 }
 
-void Display::SetIpAddrWiFi(std::string _ipAddrWifi, int _subnetCidr)
+void MenuInterface::SetIpAddrWiFi(std::string _ipAddrWifi, int _subnetCidr)
 {
+	if (!display)
+		return;
+
 	if (_ipAddrWifi == ipAddrWifi && _subnetCidr == ipAddrWifiSubnetCidr)
 		return;
 
@@ -506,8 +765,11 @@ void Display::SetIpAddrWiFi(std::string _ipAddrWifi, int _subnetCidr)
 		MenuGotoInformation();
 }
 
-void Display::SetDeviceName(std::string _deviceName)
+void MenuInterface::SetDeviceName(std::string _deviceName)
 {
+	if (!display)
+		return;
+
 	if (_deviceName == deviceName)
 		return;
 
@@ -517,13 +779,19 @@ void Display::SetDeviceName(std::string _deviceName)
 	MenuUpdateHeader(true);
 }
 
-void Display::SetFirmwareVersion(std::string _version)
+void MenuInterface::SetFirmwareVersion(std::string _version)
 {
+	if (!display)
+		return;
+
 	firmwareVersion = _version;
 }
 
-void Display::SetDmxAddress(int _dmxChannel, int _dmxUniverse)
+void MenuInterface::SetDmxAddress(int _dmxChannel, int _dmxUniverse)
 {
+	if (!display)
+		return;
+
 	if (dmxChannel == _dmxChannel && dmxUniverse == _dmxUniverse)
 		return;
 
@@ -533,7 +801,12 @@ void Display::SetDmxAddress(int _dmxChannel, int _dmxUniverse)
 		MenuGotoInformation();
 }
 
-void Display::SetCurrentPlayingProgram(std::string _currentPlayingProgram)
+void MenuInterface::SetWiredIpAddrSetting(std::string _settingsWiredIpAddr)
+{
+	settingsWiredIpAddr = _settingsWiredIpAddr;
+}
+
+void MenuInterface::SetCurrentPlayingProgram(std::string _currentPlayingProgram)
 {
 	if (_currentPlayingProgram == currentPlayingProgram)
 		return;
@@ -542,7 +815,7 @@ void Display::SetCurrentPlayingProgram(std::string _currentPlayingProgram)
 }
 
 
-void Display::MenuGotoStringInput(char* extraText = 0)
+void MenuInterface::MenuGotoStringInput(char* extraText)
 {
 	std::lock_guard<std::mutex> lock(threadLock);
 
@@ -588,18 +861,18 @@ void Display::MenuGotoStringInput(char* extraText = 0)
 	display->drawCanvas(0, 0, canvas);
 }
 
-void Display::MenuGotoSettingsConfirm()
+void MenuInterface::MenuGotoSettingsConfirm()
 {
 	std::lock_guard<std::mutex> lock(threadLock);
 	// todo
 }
 
-void Display::DrawScrollIndicator()
+void MenuInterface::DrawScrollIndicator()
 {
 	canvas.drawBitmap1(canvas.width() - 8, canvas.height() - 8, 8, 8, scrollImage);
 }
 
-void Display::DrawCurrentMenuInDefaultWay(bool refreshHeader, bool showFooter)
+void MenuInterface::DrawCurrentMenuInDefaultWay(bool refreshHeader, bool showFooter)
 {
 	if (refreshHeader)
 	{
@@ -617,7 +890,7 @@ void Display::DrawCurrentMenuInDefaultWay(bool refreshHeader, bool showFooter)
 
 // "192.168.001.010" -> "192.168.1.10"
 // Returns false if the input is invalid
-bool Display::StripIpv4Padding(const char* input, char(&out)[16])
+bool MenuInterface::StripIpv4Padding(const char* input, char(&out)[16])
 {
 	char* output = out;
 
@@ -644,7 +917,7 @@ bool Display::StripIpv4Padding(const char* input, char(&out)[16])
 	return *input == '\0';
 }
 
-char* Display::CidrToNetmask(int prefix, char* buf)
+char* MenuInterface::CidrToNetmask(int prefix, char* buf)
 {
 	if (buf == NULL || prefix < 0 || prefix > 32)
 		return NULL;
@@ -659,6 +932,3 @@ char* Display::CidrToNetmask(int prefix, char* buf)
 		(unsigned)(mask & 0xFF));
 	return buf;
 }
-
-
-

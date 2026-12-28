@@ -43,24 +43,7 @@ ManagementInterface::ManagementInterface()
 
 	if (getHardwareType() == HARDWARE_V2 || getHardwareType() == HARDWARE_ROCKS0)
 	{
-		// Check if display exists on i2c-1, create display object only if so
-		int file = open("/dev/i2c-1", O_RDWR);
-		if (file >= 0)
-		{
-			if (ioctl(file, I2C_SLAVE, 0x3C) < 0)
-			{
-				close(file);
-			}
-
-			char buf[1] = { 0 };
-			if (write(file, buf, 1) == 1)
-			{
-				close(file);
-				display = new Display(getHardwareType() == HARDWARE_ROCKS0);
-			}
-			else
-				close(file);
-		}
+		menuInterface.InitDisplay(getHardwareType() == HARDWARE_ROCKS0);
 
 		if (pthread_create(&keyboardThread, NULL, &keyboardThreadFunction, this) != 0) {
 			printf("WARNING: failed to create keyboard thread, buttons will not work\n");
@@ -174,6 +157,7 @@ void ManagementInterface::readSettingsFile()
 			{
 				settingsWiredIpMethodIsAuto = false;
 				settingsWiredIpAddr = eth0_ip_addresses;
+				menuInterface.SetWiredIpAddrSetting(settingsWiredIpAddr);
 
 				if (eth0_ip_addresses.find('/') == std::string::npos)
 					eth0_ip_addresses = eth0_ip_addresses.append("/24"); // 255.255.255.0 as default netmask
@@ -343,24 +327,18 @@ void ManagementInterface::readSettingsFile()
 	if (getHardwareType() == HARDWARE_V2)
 	{
 		writeTo("/sys/class/leds/heliospro:orange:power/brightness", "1");
-		if (display)
-		{
-			display->FinishInitialization();
-			display->SetDeviceName(settingIdnHostname);
-			display->SetFirmwareVersion(std::string(softwareVersion));
-			display->SetDmxAddress(olaInterface.getChannelOffset(), olaInterface.getUniverse());
-		}
+		menuInterface.FinishInitialization();
+		menuInterface.SetDeviceName(settingIdnHostname);
+		menuInterface.SetFirmwareVersion(std::string(softwareVersion));
+		menuInterface.SetDmxAddress(olaInterface.getChannelOffset(), olaInterface.getUniverse());
 	}
 	else if (getHardwareType() == HARDWARE_ROCKS0)
 	{
 		writeTo("/sys/class/leds/rock-s0:orange:user5/brightness", "1");
-		if (display)
-		{
-			display->FinishInitialization();
-			display->SetDeviceName(settingIdnHostname);
-			display->SetFirmwareVersion(std::string(softwareVersion));
-			display->SetDmxAddress(olaInterface.getChannelOffset(), olaInterface.getUniverse());
-		}
+		menuInterface.FinishInitialization();
+		menuInterface.SetDeviceName(settingIdnHostname);
+		menuInterface.SetFirmwareVersion(std::string(softwareVersion));
+		menuInterface.SetDmxAddress(olaInterface.getChannelOffset(), olaInterface.getUniverse());
 	}
 	else if (getHardwareType() == HARDWARE_ROCKPIS)
 		writeTo("/sys/class/leds/rockpis:blue:user/brightness", "1");
@@ -407,10 +385,7 @@ void ManagementInterface::networkLoop(int sd) {
 						buffer_in[num_bytes] = '\0'; // Make sure we don't fuck up
 						settingIdnHostname = std::string((char*)&buffer_in[2]);
 						idnServer->setHostName((uint8_t*)settingIdnHostname.c_str(), settingIdnHostname.length() + 1);
-						if (display)
-						{
-							display->SetDeviceName(settingIdnHostname);
-						}
+						menuInterface.SetDeviceName(settingIdnHostname);
 
 						try
 						{
@@ -707,246 +682,23 @@ void ManagementInterface::unmountUsbDrive()
 
 void ManagementInterface::emitEnterButtonPressed()
 {
-#ifdef DEBUGOUTPUT
-	printf("Enter button. Current menu %d\n", currentMenu);
-#endif
-
 	relinquishOutput(OUTPUT_MODE_FORCESTOP);
-
-	if (display)
-	{
-		if (currentMenu == Menus::MainMenu)
-		{
-			int selection = display->MenuGetSelection();
-			if (selection == 0)
-			{
-				currentMenu = Menus::FilePlayerMenu;
-				display->MenuGotoFilePlayer(filePlayer.getCurrentOrderedProgramList());
-			}
-			else if (selection == 1)
-			{
-				currentMenu = Menus::AppsMenu;
-				std::vector<std::string> appNames;
-				for (auto& app : appsHandler.getInstalledAppList())
-					appNames.push_back(app.name);
-				display->MenuGotoApps(appNames);
-			}
-			else if (selection == 2)
-			{
-				currentMenu = Menus::InformationMenu;
-				display->MenuGotoInformation();
-			}
-			else if (selection == 3)
-			{
-				currentMenu = Menus::SettingsMenu;
-				display->MenuGotoSettings();
-			}
-		}
-		else if (currentMenu == Menus::FilePlayerMenu)
-		{
-			if (!filePlayer.programs.empty())
-			{
-				std::string newFile = display->MenuGetSelectedFile();
-
-				std::string _currentProgramName = filePlayer.getCurrentProgramName();
-
-				if (newFile != _currentProgramName)
-					filePlayer.playFile(newFile);
-				else
-					filePlayer.playButtonPress();
-			}
-		}
-		else if (currentMenu == Menus::SettingsMenu)
-		{
-			int selection = display->MenuGetSelection();
-			if (selection == 0)
-			{
-				currentMenu = Menus::SettingsWiredNetworkMenu;
-				display->MenuGotoSettingsWiredNetwork();
-			}
-			else if (selection == 1)
-			{
-				currentMenu = Menus::SettingsWifiNetworkMenu;
-				display->MenuGotoSettingsWiredNetwork();
-			}
-			else if (selection == 2)
-			{
-				currentMenu = Menus::SettingsDacName;
-				//display->MenuGotoSettingsWiredNetwork();
-			}
-			else if (selection == 3)
-			{
-				currentMenu = Menus::SettingsDmxMenu;
-				display->MenuGotoSettingsDmx();
-			}
-		}
-		else if (currentMenu == Menus::SettingsWiredNetworkMenu)
-		{
-			int selection = display->MenuGetSelection();
-			if (selection == 0)
-			{
-				currentMenu = Menus::SettingsWiredNetworkIpMethod;
-				display->MenuGotoSettingsWiredNetworkIpMethod();
-			}
-		}
-		else if (currentMenu == Menus::SettingsWiredNetworkIpMethod)
-		{
-			int selection = display->MenuGetSelection();
-			if (selection == 0)
-			{
-				// Todo select auto IP, ask for confirm
-				//currentMenu = Menus::SettingsWiredNetworkMenu;
-				//display->MenuGotoSettingsWiredNetworkIpMethod();
-			}
-			if (selection == 1)
-			{
-				currentMenu = Menus::SettingsWiredNetworkIpAddress;
-				int dummy;
-				struct in_addr ipAddr;
-				if (	settingsWiredIpAddr.length() >= 8 && (inet_pton(AF_INET, settingsWiredIpAddr.c_str(), &ipAddr) == 1))
-				{
-					display->MenuGotoSettingsWiredNetworkIpAddress(ipAddr.s_addr);
-				}
-				else
-				{
-					inet_pton(AF_INET, "192.168.0.254", &ipAddr); // default
-					display->MenuGotoSettingsWiredNetworkIpAddress(ipAddr.s_addr);
-				}
-			}
-		}
-		else if (currentMenu == Menus::SettingsWiredNetworkIpAddress)
-		{
-			display->MenuButtonEnter();
-
-			/*inputNumber += 1;
-			if (inputNumber > inputNumberMax)
-				inputNumber = inputNumberMin;
-
-			snprintf(inputString, 16, "%d", inputNumber);
-			inputStringPosition = 16; // outside range, to hide cursor
-
-			char netMaskText[24];
-			MenuGotoStringInput(CidrToNetmask(inputNumber, netMaskText));*/
-		}
-		else if (currentMenu == Menus::SettingsWifiNetworkMenu)
-		{
-			// todo
-			int selection = display->MenuGetSelection();
-			if (selection == 0)
-			{
-				//currentMenu = Menus::SettingsWiredNetworkMenu;
-				//display->MenuGotoSettingsWiredNetwork();
-			}
-			else if (selection == 1)
-			{
-				//currentMenu = Menus::SettingsWifiNetworkMenu;
-				//display->MenuGotoSettingsWiredNetwork();
-			}
-			else if (selection == 2)
-			{
-				//currentMenu = Menus::SettingsWifiNetworkMenu;
-				//display->MenuGotoSettingsWiredNetwork();
-			}
-			else if (selection == 3)
-			{
-				//currentMenu = Menus::SettingsWifiNetworkMenu;
-				//display->MenuGotoSettingsWiredNetwork();
-			}
-		}
-		else if (currentMenu == Menus::SettingsDacName)
-		{
-			// todo
-		}
-		else if (currentMenu == Menus::SettingsDmxMenu)
-		{
-			// todo
-			int selection = display->MenuGetSelection();
-			if (selection == 0)
-			{
-				//currentMenu = Menus::SettingsWiredNetworkMenu;
-				//display->MenuGotoSettingsWiredNetwork();
-			}
-			else if (selection == 1)
-			{
-				//currentMenu = Menus::SettingsWifiNetworkMenu;
-				//display->MenuGotoSettingsWiredNetwork();
-			}
-		}
-	}
-	else
-	{
-		// Todo make proper menu work even without a display.
-		// Currently we just simulate it taking two button presses to enter the file menu and play a file.
-		playButtonPresses++;
-		if (playButtonPresses >= 2)
-			filePlayer.playButtonPress();
-	}
+	menuInterface.EnterButtonPressed();
 }
 
 void ManagementInterface::emitEscButtonPressed()
 {
-#ifdef DEBUGOUTPUT
-	printf("Esc button\n"); 
-#endif
-
-	playButtonPresses = 0;
-
-	if (display)
-	{
-		if (
-		currentMenu == Menus::SettingsWiredNetworkMenu ||
-		currentMenu == Menus::SettingsWifiNetworkMenu ||
-		currentMenu == Menus::SettingsDacName ||
-		currentMenu == Menus::SettingsDmxMenu)
-		{
-			currentMenu = Menus::SettingsMenu;
-			display->MenuGotoSettings();
-		}
-		else if (
-		currentMenu == Menus::SettingsWiredNetworkIpMethod || 
-		currentMenu == Menus::SettingsWiredNetworkIpAddress)
-		{
-			currentMenu = Menus::SettingsWiredNetworkMenu;
-			display->MenuGotoSettingsWiredNetwork();
-		}
-		else
-		{
-			// Any other menu just goes back to main
-			playButtonPresses = 0;
-			filePlayer.stopButtonPress();
-			currentMenu = Menus::MainMenu;
-			display->MenuGotoMain();
-		}
-	}
-	else
-	{
-		// Todo make proper menu work even without a display.
-		playButtonPresses = 0;
-		filePlayer.stopButtonPress();
-		currentMenu = Menus::MainMenu;
-	}
+	menuInterface.EscButtonPressed();
 }
 
 void ManagementInterface::emitUpButtonPressed()
 {
-#ifdef DEBUGOUTPUT
-	printf("Up button\n");
-#endif
-
-	filePlayer.upButtonPress();
-	if (display)
-		display->MenuButtonUp();
+	menuInterface.UpButtonPressed();
 }
 
 void ManagementInterface::emitDownButtonPressed()
 {
-#ifdef DEBUGOUTPUT
-	printf("Down button\n");
-#endif
-
-	filePlayer.downButtonPress();
-	if (display)
-		display->MenuButtonDown();
+	menuInterface.DownButtonPressed();
 }
 
 ConnectionInfo ManagementInterface::getNetworkConnectionInfo(const std::string& connection_name)
@@ -1185,7 +937,7 @@ void* ManagementInterface::statusInfoThreadEntry()
 
 	bool hasInited = false;
 
-	if (!display)
+	if (!menuInterface.HasDisplay())
 		return nullptr;
 
 	std::this_thread::sleep_for(std::chrono::seconds(5)); // Let NM initialize fully
@@ -1200,7 +952,7 @@ void* ManagementInterface::statusInfoThreadEntry()
 	{
 		g_main_context_iteration(nullptr, FALSE);
 
-		if (hasInited && currentMenu != Menus::InformationMenu)
+		if (hasInited && menuInterface.GetCurrentMenu() != Menus::InformationMenu)
 		{
 			std::this_thread::sleep_for(std::chrono::seconds(5));
 		}
@@ -1234,12 +986,12 @@ void* ManagementInterface::statusInfoThreadEntry()
 			hasInited = true;
 		}
 
-		display->SetIpAddrEthernet(ethernetIpAddr, ethernetConnectionInfo.ipSubnetCidr);
-		display->SetIpAddrWiFi(wifiIpAddr, wifiConnectionInfo.ipSubnetCidr);
+		menuInterface.SetIpAddrEthernet(ethernetIpAddr, ethernetConnectionInfo.ipSubnetCidr);
+		menuInterface.SetIpAddrWiFi(wifiIpAddr, wifiConnectionInfo.ipSubnetCidr);
 
 		//printf("updated %s %s\n", ethernetIpAddr.c_str(), wifiIpAddr.c_str());
 
-		display->SetDmxAddress(olaInterface.getChannelOffset(), olaInterface.getUniverse());
+		menuInterface.SetDmxAddress(olaInterface.getChannelOffset(), olaInterface.getUniverse());
 
 		std::this_thread::sleep_for(std::chrono::seconds(1));
 	}
@@ -1367,10 +1119,7 @@ bool ManagementInterface::requestOutput(int outputMode)
 		}
 	}
 
-	if (display)
-	{
-		display->SetMode(outputMode);
-	}
+	menuInterface.SetMode(outputMode);
 
 	return true;
 }
@@ -1397,10 +1146,7 @@ void ManagementInterface::relinquishOutput(int outputMode)
 
 	currentMode.store(-1);
 
-	if (display)
-	{
-		display->SetMode(-1);
-	}
+	menuInterface.SetMode(-1);
 
 	return;
 }

@@ -1,12 +1,13 @@
 #pragma once
 
+#include "OutputModes.hpp"
 #include "ini.hpp"
 #include "server/IDNServer.hpp"
 #include "output/V1LaproGraphOut.hpp"
 #include "shared/DACHWInterface.hpp"
 #include "shared/HWBridge.hpp"
 #include "OlaDmxInterface.hpp"
-#include "Display.hpp"
+#include "MenuInterface.hpp"
 #include "AppsHandler.hpp"
 #include "FilePlayer.hpp"
 #include <string>
@@ -18,17 +19,10 @@
 #include <sys/utsname.h>
 #include <linux/input.h>
 #include <libnm/NetworkManager.h>
-#include <linux/i2c-dev.h>
 #include <sys/mount.h>
 
 #define MANAGEMENT_PORT 7355
 
-#define OUTPUT_MODE_IDN 0
-#define OUTPUT_MODE_USB 1
-#define OUTPUT_MODE_FILE 2
-#define OUTPUT_MODE_DMX 3
-#define OUTPUT_MODE_FORCESTOP 4
-#define OUTPUT_MODE_MAX OUTPUT_MODE_FORCESTOP
 
 #define HARDWARE_UNKNOWN 0
 #define HARDWARE_ROCKPIS 1
@@ -76,14 +70,6 @@ public:
 	std::vector<std::shared_ptr<HWBridge>> driverBridges; // only used for buffer duration setting, look into refactoring
 	bool usbDriveMounted = false;
 
-	/*enum Menus
-	{
-		MainMenu,
-		FilePlayerMenu,
-		SettingsMenu,
-		InformationMenu
-	};*/
-
 
 private:
 	void networkLoop(int socketFd);
@@ -99,16 +85,13 @@ private:
 	const std::string settingsPath = "/home/laser/openidn/settings.ini";
 	const std::string usbDrivePath = "/media/usbdrive";
 
-	Menus currentMenu = Menus::MainMenu;
-
 	static int hardwareType;
 	std::atomic_int currentMode;
-	int playButtonPresses = 0;
 
 	int keyboardFd;
 	pthread_t keyboardThread = 0;
 	pthread_t statusInfoThread = 0;
 	NMClient* client;
 
-	Display* display = NULL;
+	MenuInterface menuInterface;
 };

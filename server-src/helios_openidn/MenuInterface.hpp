@@ -2,18 +2,14 @@
 
 #include <map>
 #include <cstdio>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
 #include "thirdparty/lcdgfx/src/lcdgfx.h"
 #include "lcdgfx_gui.h"
 #include "FilePlayer.hpp"
-
-// Todo move these into a common header, currently duplicated from ManagementInterface.hpp:
-#define OUTPUT_MODE_IDN 0
-#define OUTPUT_MODE_USB 1
-#define OUTPUT_MODE_FILE 2
-#define OUTPUT_MODE_DMX 3
-#define OUTPUT_MODE_FORCESTOP 4
-
-// In fact.. todo: refactor this whole menu mess
+#include "OutputModes.hpp"
 
 #define NUM_MENU_ITEMS_INFORMATION 7
 #define NUM_MENU_ITEMS_MAIN 4
@@ -48,39 +44,32 @@ enum Menus
 		InformationMenu
 };
 
-class Display
+/// <summary>
+/// Handles the menu system: the screen, the state of the menu, and what the up/down/enter/esc buttons do in it.
+/// </summary>
+class MenuInterface
 {
 public:
 
-	Display(bool flipDisplay);
-
+	void InitDisplay(bool flipDisplay);
 	void FinishInitialization();
-	void MenuUpdateHeader(bool update);
-	void MenuButtonUp();
-	void MenuButtonDown();
-	void MenuButtonEnter();
-	void MenuGotoMain();
-	void MenuGotoSettings();
-	void MenuGotoSettingsWiredNetwork();
-	void MenuGotoSettingsWiredNetworkIpMethod();
-	void MenuGotoSettingsWiredNetworkIpAddress(unsigned int currentIpAddress);
-	void MenuGotoSettingsWifiNetwork();
-	void MenuGotoSettingsDmx();
-	void MenuGotoApps(std::vector<std::string> apps);
-	void MenuGotoFilePlayer(std::vector<std::string> programs);
-	void MenuGotoInformation();
-	void MenuUpdateMainFooter(bool update);
-	int MenuGetSelection();
-	std::string MenuGetSelectedFile();
+	bool HasDisplay();
+	Menus GetCurrentMenu();
 
+	void EnterButtonPressed();
+	void EscButtonPressed();
+	void UpButtonPressed();
+	void DownButtonPressed();
+
+	// Updates to information shown on the screen
 	void SetMode(int mode);
 	void SetIpAddrEthernet(std::string ipAddrEthernet, int _subnetCidr);
 	void SetIpAddrWiFi(std::string ipAddrWifi, int _subnetCidr);
 	void SetDeviceName(std::string deviceName);
 	void SetFirmwareVersion(std::string _version);
 	void SetDmxAddress(int _dmxChannel, int _dmxUniverse);
+	void SetWiredIpAddrSetting(std::string _settingsWiredIpAddr);
 	void SetCurrentPlayingProgram(std::string currentPlayingProgram);
-
 
 private:
 
@@ -92,6 +81,8 @@ private:
 
 	std::unique_ptr<LcdGfxMenu> menu;
 	Menus currentMenu = Menus::MainMenu;
+	std::vector<std::string> filePlayerMenuNames;
+	std::vector<std::string> appsMenuNames;
 	std::vector<const char*> menuItemsFilePlayerVector;
 	std::vector<const char*> menuItemsAppsVector;
 
@@ -113,6 +104,8 @@ private:
 	std::string deviceName = "";
 	std::string firmwareVersion = "";
 	std::string currentPlayingProgram = "";
+	std::string settingsWiredIpAddr = "";
+	int playButtonPresses = 0; // only used when there is no display
 	std::mutex threadLock;
 	int staticMenuPosition = 0;
 	char inputString[24] = "";
@@ -179,12 +172,27 @@ private:
 	const char inputCharactersNumber[STRING_INPUT_NUM_NUMBER_CHARS + 1] = "0123456789";
 	const char inputCharactersName[STRING_INPUT_NUM_NAME_CHARS + 1] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ _.,!?;:'\"-";
 
+	void MenuGotoMain();
+	void MenuGotoSettings();
+	void MenuGotoSettingsWiredNetwork();
+	void MenuGotoSettingsWiredNetworkIpMethod();
+	void MenuGotoSettingsWiredNetworkIpAddress(unsigned int currentIpAddress);
+	void MenuGotoSettingsWifiNetwork();
+	void MenuGotoSettingsDmx();
+	void MenuGotoSettingsConfirm();
+	void MenuGotoApps(std::vector<std::string> apps);
+	void MenuGotoFilePlayer(std::vector<std::string> programs);
+	void MenuGotoInformation();
+	void MenuGotoStringInput(char* extraText = 0);
+	void StringInputNextPosition();
+	int MenuGetSelection();
+	std::string MenuGetSelectedFile();
+
+	void MenuUpdateHeader(bool update);
+	void MenuUpdateMainFooter(bool update);
 	void DrawScrollIndicator();
 	void DrawCurrentMenuInDefaultWay(bool refreshHeader, bool showFooter);
-	void MenuGotoStringInput(char* extraText);
-	void MenuGotoSettingsConfirm();
+
 	bool StripIpv4Padding(const char* input, char(&out)[16]);
 	char* CidrToNetmask(int prefix, char* buf);
-
 };
-
