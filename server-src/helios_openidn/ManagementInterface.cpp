@@ -295,7 +295,7 @@ void ManagementInterface::readSettingsFile()
 	{
 		if (!buffer_duration.empty())
 		{
-			for (int i = 0; i > driverBridges.size(); i++)
+			for (int i = 0; i < driverBridges.size(); i++)
 				driverBridges[i]->setBufferTargetMs(std::stoi(buffer_duration));
 		}
 	}
